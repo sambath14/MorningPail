@@ -1,34 +1,38 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { ProtectedRoute } from './ProtectedRoute';
-
-function PlaceholderScreen({ title }: { title: string }) {
-  return (
-    <div className="min-h-screen bg-canvas p-8 text-ink">
-      <h1 className="text-2xl font-bold">{title}</h1>
-      <p className="mt-2 text-sm text-ink-muted">Screen implementation pending.</p>
-    </div>
-  );
-}
+import { Login } from '../screens/Login/Login';
+import { Dashboard } from '../screens/Dashboard/Dashboard';
+import { TomorrowDemand } from '../screens/TomorrowDemand/TomorrowDemand';
+import { Customers } from '../screens/Customers/Customers';
+import { CustomerDetails } from '../screens/CustomerDetails/CustomerDetails';
+import { Riders } from '../screens/Riders/Riders';
+import { RiderDetails } from '../screens/RiderDetails/RiderDetails';
+import { Products } from '../screens/Products/Products';
+import { Offers } from '../screens/Offers/Offers';
+import { Payments } from '../screens/Payments/Payments';
+import { Support } from '../screens/Support/Support';
+import { ComplaintDetails } from '../screens/ComplaintDetails/ComplaintDetails';
+import { Configure } from '../screens/Configure/Configure';
 
 export function AppRouter() {
   return (
     <HashRouter>
       <Routes>
-        <Route path="/login" element={<PlaceholderScreen title="Login" />} />
+        <Route path="/login" element={<Login />} />
         <Route element={<ProtectedRoute />}>
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/dashboard" element={<PlaceholderScreen title="Dashboard" />} />
-          <Route path="/tomorrow-demand" element={<PlaceholderScreen title="Tomorrow's Demand" />} />
-          <Route path="/customers" element={<PlaceholderScreen title="Customers" />} />
-          <Route path="/customers/:id" element={<PlaceholderScreen title="Customer Details" />} />
-          <Route path="/riders" element={<PlaceholderScreen title="Riders" />} />
-          <Route path="/riders/:id" element={<PlaceholderScreen title="Rider Details" />} />
-          <Route path="/products" element={<PlaceholderScreen title="Products" />} />
-          <Route path="/offers" element={<PlaceholderScreen title="Offers" />} />
-          <Route path="/payments" element={<PlaceholderScreen title="Payments" />} />
-          <Route path="/support" element={<PlaceholderScreen title="Support" />} />
-          <Route path="/support/:id" element={<PlaceholderScreen title="Complaint Details" />} />
-          <Route path="/configure" element={<PlaceholderScreen title="Configure" />} />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/tomorrow-demand" element={<TomorrowDemand />} />
+          <Route path="/customers" element={<Customers />} />
+          <Route path="/customers/:id" element={<CustomerDetails />} />
+          <Route path="/riders" element={<Riders />} />
+          <Route path="/riders/:id" element={<RiderDetails />} />
+          <Route path="/products" element={<Products />} />
+          <Route path="/offers" element={<Offers />} />
+          <Route path="/payments" element={<Payments />} />
+          <Route path="/support" element={<Support />} />
+          <Route path="/support/:id" element={<ComplaintDetails />} />
+          <Route path="/configure" element={<Configure />} />
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
