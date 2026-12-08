@@ -1,0 +1,220 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cart — MorningPail</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'fresh-blue': '#2563EB',
+        'fresh-blue-soft': '#EFF6FF',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-bright': '#16A34A',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#166534',
+        'warning': '#B45309',
+        'warning-bright': '#F59E0B',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#92400E',
+        'light-primary': '#004AC6',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2563EB',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#475569',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E2E8F0',
+        'light-on-secondary-container': '#1E293B',
+        'light-error': '#DC2626',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#991B1B',
+        'light-background': '#F5F7FA',
+        'light-on-background': '#0F172A',
+        'light-surface': '#F5F7FA',
+        'light-surface-dim': '#E2E8F0',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-surface-container-highest': '#CBD5E1',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#F1F5F9',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-inverse-surface': '#0F172A',
+        'light-inverse-on-surface': '#F8FAFC',
+        'light-inverse-primary': '#93C5FD',
+        'light-shadow': '#0F172A',
+        'light-scrim': '#0F172A',
+        'dark-primary': '#93C5FD',
+        'dark-on-primary': '#002A78',
+        'dark-primary-container': '#2563EB',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#94A3B8',
+        'dark-on-secondary': '#0B1220',
+        'dark-secondary-container': '#1E293B',
+        'dark-on-secondary-container': '#E2E8F0',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#7F1D1D',
+        'dark-error-container': '#991B1B',
+        'dark-on-error-container': '#FEE2E2',
+        'dark-background': '#0B1220',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#0B1220',
+        'dark-surface-dim': '#060A12',
+        'dark-surface-bright': '#1E293B',
+        'dark-surface-container-lowest': '#151E2E',
+        'dark-surface-container-low': '#151E2E',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-surface-container-highest': '#475569',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-variant': '#1E293B',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-inverse-surface': '#F8FAFC',
+        'dark-inverse-on-surface': '#0B1220',
+        'dark-inverse-primary': '#2563EB',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <header class="h-14 bg-light-surface-container-lowest border-b border-light-outline-variant px-4 flex items-center gap-2 sticky top-0 z-20">
+    <a href="../consumer-home/ConsumerHome.html" aria-label="Back" class="p-1 text-light-on-surface"><span class="material-symbols-outlined text-[22px]">arrow_back</span></a>
+    <h1 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface">Cart</h1>
+  </header>
+
+  <main class="p-4 pb-28 space-y-4">
+    <!-- Offer Nudge Card -->
+    <div class="bg-fresh-blue-soft border border-fresh-blue/30 rounded-md p-3.5 flex items-center gap-3">
+      <span class="material-symbols-outlined text-light-primary text-[22px] shrink-0" aria-hidden="true">local_offer</span>
+      <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Add <strong class="font-semibold">₹200 more</strong> to get <strong class="font-semibold text-light-primary">₹100 bonus</strong> on wallet recharge!</p>
+    </div>
+
+    <!-- Section: Subscriptions -->
+    <section class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-4 shadow-sm space-y-3">
+      <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant uppercase">Subscriptions</h2>
+      <div class="flex items-center justify-between gap-3 pt-1">
+        <div class="min-w-0">
+          <p class="font-body text-body-md font-semibold">Cow Milk 500 ml</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Daily • 30 days • ₹60/unit</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="inline-flex items-center gap-2 border border-light-outline-variant rounded px-1.5 py-0.5">
+            <button type="button" aria-label="Decrease" class="w-6 h-6 flex items-center justify-center"><span class="material-symbols-outlined text-[16px]">remove</span></button>
+            <span class="font-label text-label-md tabular-nums">2</span>
+            <button type="button" aria-label="Increase" class="w-6 h-6 flex items-center justify-center"><span class="material-symbols-outlined text-[16px]">add</span></button>
+          </div>
+          <button type="button" aria-label="Remove item" class="p-1 text-light-on-surface-variant hover:text-light-error"><span class="material-symbols-outlined text-[18px]">delete</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section: One-time items -->
+    <section class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-4 shadow-sm space-y-3">
+      <h2 data-design-text-token="label-md" class="font-label text-label-md text-light-on-surface-variant uppercase">One-time Items</h2>
+      <div class="flex items-center justify-between gap-3 pt-1">
+        <div class="min-w-0">
+          <p class="font-body text-body-md font-semibold">Paneer 200 g</p>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Tomorrow morning • ₹90</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="inline-flex items-center gap-2 border border-light-outline-variant rounded px-1.5 py-0.5">
+            <button type="button" aria-label="Decrease" class="w-6 h-6 flex items-center justify-center"><span class="material-symbols-outlined text-[16px]">remove</span></button>
+            <span class="font-label text-label-md tabular-nums">1</span>
+            <button type="button" aria-label="Increase" class="w-6 h-6 flex items-center justify-center"><span class="material-symbols-outlined text-[16px]">add</span></button>
+          </div>
+          <button type="button" aria-label="Remove item" class="p-1 text-light-on-surface-variant hover:text-light-error"><span class="material-symbols-outlined text-[18px]">delete</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bill Details -->
+    <section class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-4 shadow-sm space-y-2">
+      <h2 data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface mb-2">Bill Details</h2>
+      <div class="flex justify-between text-body-sm"><span class="text-light-on-surface-variant">Subscription Plan (30 days)</span><span class="tabular-nums">₹3,600</span></div>
+      <div class="flex justify-between text-body-sm"><span class="text-light-on-surface-variant">One-time Items</span><span class="tabular-nums">₹90</span></div>
+      <div class="flex justify-between text-body-sm text-success"><span>2 Free Days Offer</span><span class="tabular-nums">-₹240</span></div>
+      <div class="flex justify-between text-body-sm"><span class="text-light-on-surface-variant">Delivery Fee</span><span class="text-success font-medium">FREE</span></div>
+      <div class="pt-2 border-t border-light-outline-variant flex justify-between font-title text-title-md"><span>To Pay</span><span class="tabular-nums">₹3,450</span></div>
+    </section>
+  </main>
+
+  <div class="p-4 bg-light-surface-container-lowest border-t border-light-outline-variant fixed bottom-0 left-0 right-0 z-20">
+    <a href="../consumer-subscriptions/ConsumerSubscriptions.html" class="w-full inline-flex items-center justify-center py-3.5 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-lg">Pay ₹3,450</a>
+  </div>
+
+
+</body></html>

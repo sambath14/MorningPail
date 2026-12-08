@@ -1,0 +1,57 @@
+
+# Dependencies
+**/node_modules/
+
+# Environment files
+**/.env
+**/.env.*
+!**/.env.example
+
+# Build output
+**/dist/
+**/build/
+**/coverage/
+
+# React Native Android
+**/android/.gradle/
+**/android/app/build/
+**/android/build/
+**/android/local.properties
+**/android/app/debug.keystore
+
+# React Native iOS
+**/ios/Pods/
+**/ios/build/
+**/ios/DerivedData/
+
+# React Native cache
+**/.expo/
+**/.metro-cache/
+
+# Logs
+**/*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Mac
+.DS_Store
+
+# IDE
+**/.idea/
+**/.vscode/
+
+# Signing keys and secrets
+**/*.jks
+**/*.keystore
+**/*.p12
+**/*.mobileprovision
+**/*.p8
+**/*.pem
+**/*.key
+**/*.save
+
+# Ruby Bundler local configuration
+**/.bundle/
+**/vendor/bundle/
+**/*.save
