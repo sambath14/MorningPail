@@ -1,101 +1,155 @@
-import {
-  Image,
-  Modal,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-import React, { useState } from 'react';
-import { HS, MMKVStorage, MS, VS } from '../../Screens/Utils/Constants';
-import { Back_icon, Home_icon, Logout_icon } from '../../assets/Images/ImgIndex';
-import { C } from '../../Screens/Utils/ColorFonts';
-import LogoutModal from '../Modals/LogoutModal';
+import React from 'react';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { StackNavigationProps } from '../Navigator/StackNavigator';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useSelector } from 'react-redux';
+import { DarkTheme, Fonts, LightTheme } from '../../Screens/Utils/ColorFonts';
+import { HS, MS, VS } from '../../Screens/Utils/Constants';
+import { RootStackParamList } from '../../Screens/Utils/Types';
+import { RootState } from '../../Hooks/Redux/Store';
 
-const Header = ({ name, back }: { name: string; back?: boolean }) => {
-  const { reset, goBack } = useNavigation<StackNavigationProps>();
-  const [show, setshow] = useState<boolean>(false);
+interface HeaderProps {
+  title: string;
+  showBack?: boolean;
+  showConsumerActions?: boolean;
+  unreadNotifications?: number;
+  dark?: boolean;
+  rightElement?: React.ReactNode;
+}
 
-  const onLogout = () => {
-    MMKVStorage.clearAll();
-    setshow(false);
-    reset({ index: 0, routes: [{ name: 'login' }] });
-  };
+const Header: React.FC<HeaderProps> = ({
+  title,
+  showBack = false,
+  showConsumerActions = false,
+  unreadNotifications = 0,
+  dark = false,
+  rightElement,
+}) => {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const cartCount = useSelector((state: RootState) =>
+    state.cart.items.reduce((sum, item) => sum + item.quantity, 0),
+  );
+  const theme = dark ? DarkTheme : LightTheme;
+
   return (
     <View
-      style={{
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingHorizontal: '5%',
-        backgroundColor: C.LIGHTBLUE,
-        borderBottomLeftRadius: MS(10),
-        borderBottomRightRadius: MS(10),
-        marginBottom: MS(10),
-      }}
+      style={[
+        styles.container,
+        {
+          backgroundColor: theme.surface,
+          borderBottomColor: theme.outlineVariant,
+        },
+      ]}
     >
-      <View
-        style={{
-          flexDirection: 'row',
-          justifyContent: 'flex-start',
-          alignItems: 'center',
-          gap: MS(5),
-        }}
-      >
-        {back && (
+      <View style={styles.left}>
+        {showBack ? (
           <TouchableOpacity
-            activeOpacity={0.6}
-            style={{
-              padding: MS(15),
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-            onPress={() => goBack()}
+            onPress={() => navigation.goBack()}
+            style={styles.iconBtn}
+            hitSlop={10}
           >
-            <Image
-              source={Back_icon}
-              style={{
-                height: VS(25),
-                width: HS(25),
-                tintColor: C.WHITE,
-              }}
-              resizeMode="contain"
-            />
+            <Icon name="arrow-left" size={MS(24)} color={theme.onSurface} />
           </TouchableOpacity>
-        )}
-
-        <Text style={{ fontSize: MS(18), color: C.WHITE }}>{name}</Text>
+        ) : null}
+        <Text style={[styles.title, { color: theme.onSurface }]} numberOfLines={1}>
+          {title}
+        </Text>
       </View>
-      <TouchableOpacity
-        activeOpacity={0.6}
-        style={{
-          padding: MS(15),
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-        onPress={() => setshow(true)}
-      >
-        <Image
-          source={Logout_icon}
-          style={{
-            height: VS(25),
-            width: HS(25),
-            tintColor: C.WHITE,
-          }}
-          resizeMode="contain"
-        />
-      </TouchableOpacity>
-      <LogoutModal
-        visible={show}
-        OnPressYes={onLogout}
-        onClose={() => setshow(false)}
-      />
+
+      <View style={styles.right}>
+        {rightElement}
+        {showConsumerActions ? (
+          <>
+            <TouchableOpacity
+              onPress={() => navigation.navigate('Notifications')}
+              style={styles.iconBtn}
+              hitSlop={8}
+            >
+              <Icon
+                name="bell-outline"
+                size={MS(23)}
+                color={theme.onSurface}
+              />
+              {unreadNotifications > 0 ? (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>
+                    {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                  </Text>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => navigation.navigate('Cart')}
+              style={styles.iconBtn}
+              hitSlop={8}
+            >
+              <Icon
+                name="cart-outline"
+                size={MS(23)}
+                color={theme.onSurface}
+              />
+              {cartCount > 0 ? (
+                <View style={styles.badge}>
+                  <Text style={styles.badgeText}>
+                    {cartCount > 9 ? '9+' : cartCount}
+                  </Text>
+                </View>
+              ) : null}
+            </TouchableOpacity>
+          </>
+        ) : null}
+      </View>
     </View>
   );
 };
 
-export default Header;
+const styles = StyleSheet.create({
+  container: {
+    height: VS(56),
+    paddingHorizontal: HS(16),
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+  },
+  left: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  right: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: HS(8),
+  },
+  iconBtn: {
+    padding: MS(4),
+    marginRight: HS(6),
+  },
+  title: {
+    fontFamily: Fonts.bold,
+    fontSize: MS(18),
+    fontWeight: '700',
+  },
+  badge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    minWidth: MS(16),
+    height: MS(16),
+    borderRadius: MS(8),
+    backgroundColor: LightTheme.error,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: HS(3),
+  },
+  badgeText: {
+    color: '#FFFFFF',
+    fontSize: MS(10),
+    fontWeight: '700',
+  },
+});
 
-const styles = StyleSheet.create({});
+export default Header;

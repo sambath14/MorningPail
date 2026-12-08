@@ -1,29 +1,74 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
 import React, { useEffect } from 'react';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { HS, MMKVStorage, VS } from '../Utils/Constants';
+import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { StackNavigationProps } from '../../Components/Navigator/StackNavigator';
-import { Logo } from '../../assets/Images/ImgIndex';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { Storage } from '../../Hooks/Storage';
+import { Fonts, LightTheme } from '../Utils/ColorFonts';
+import { MS, VS } from '../Utils/Constants';
+import { RootStackParamList } from '../Utils/Types';
 
-const SplashScreen = () => {
-  const { navigate } = useNavigation<StackNavigationProps>();
+const SplashScreen: React.FC = () => {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+
   useEffect(() => {
-    navigateTo();
-  }, []);
+    const timer = setTimeout(() => {
+      const token = Storage.getToken();
+      const user = Storage.getUser();
+      const role = Storage.getRole();
 
-  const navigateTo = (): void => {
-    const isLoggedIn: boolean | undefined = MMKVStorage.getBoolean('isLogged');
-    navigate(isLoggedIn ? 'home' : 'login');
-  };
+      if (token && user && role === 'consumer') {
+        navigation.reset({ index: 0, routes: [{ name: 'ConsumerTabs' }] });
+      } else if (token && user && role === 'rider') {
+        navigation.reset({ index: 0, routes: [{ name: 'RiderRoute' }] });
+      } else {
+        navigation.reset({ index: 0, routes: [{ name: 'RoleSelect' }] });
+      }
+    }, 650);
+
+    return () => clearTimeout(timer);
+  }, [navigation]);
 
   return (
-    <SafeAreaView style={{flex:1,alignItems:'center',justifyContent:'center'}}>
-      <Image source={Logo} style={{height:VS(300),width:HS(300)}} resizeMode='contain'/>
-    </SafeAreaView>
+    <View style={styles.container}>
+      <View style={styles.logoWrap}>
+        <Icon name="pail-outline" size={MS(52)} color={LightTheme.onPrimary} />
+      </View>
+      <Text style={styles.title}>MorningPail</Text>
+      <Text style={styles.subtitle}>Fresh dairy before 7:00 AM</Text>
+    </View>
   );
 };
 
-export default SplashScreen;
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: LightTheme.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logoWrap: {
+    width: MS(92),
+    height: MS(92),
+    borderRadius: MS(24),
+    backgroundColor: LightTheme.primaryContainer,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: VS(18),
+  },
+  title: {
+    fontFamily: Fonts.bold,
+    fontSize: MS(30),
+    fontWeight: '700',
+    color: LightTheme.onPrimary,
+  },
+  subtitle: {
+    marginTop: VS(6),
+    fontFamily: Fonts.medium,
+    fontSize: MS(14),
+    color: '#DBEAFE',
+  },
+});
 
-const styles = StyleSheet.create({});
+export default SplashScreen;

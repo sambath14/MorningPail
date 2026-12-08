@@ -1,85 +1,89 @@
 import React from 'react';
 import {
-  KeyboardTypeOptions,
   StyleSheet,
   Text,
   TextInput,
+  TextInputProps,
   View,
+  ViewStyle,
 } from 'react-native';
-import { C } from '../../Screens/Utils/ColorFonts';
-import { MS, VS } from '../../Screens/Utils/Constants';
+import { Fonts, LightTheme } from '../../Screens/Utils/ColorFonts';
+import { HS, MS, VS } from '../../Screens/Utils/Constants';
 
-type InputComponentProps = {
-  title?: string;
-  value: string;
-  PlaceHolder:string,
-  onChangeText: (text: string) => void;
-  errorText?: string | boolean;
-  keyboardType?: KeyboardTypeOptions;
-  type?: 'text' | 'password';
-};
+interface InputComponentProps extends TextInputProps {
+  label?: string;
+  error?: string;
+  containerStyle?: ViewStyle;
+  dark?: boolean;
+}
 
-const InputComponent = ({
-  title,
-  value,
-  onChangeText,
-  errorText,
-  keyboardType = 'default',
-  PlaceHolder,
-  type = 'text',
-}: InputComponentProps) => {
+const InputComponent: React.FC<InputComponentProps> = ({
+  label,
+  error,
+  containerStyle,
+  dark = false,
+  style,
+  ...rest
+}) => {
+  const borderColor = error
+    ? LightTheme.error
+    : dark
+      ? '#334155'
+      : LightTheme.outlineVariant;
+
   return (
-    <View style={styles.container}>
-      {title && <Text style={styles.title}>{title}</Text>}
-
+    <View style={[styles.wrapper, containerStyle]}>
+      {label ? (
+        <Text
+          style={[
+            styles.label,
+            { color: dark ? '#CBD5E1' : LightTheme.onSurfaceVariant },
+          ]}
+        >
+          {label}
+        </Text>
+      ) : null}
       <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        keyboardType={keyboardType}
-        secureTextEntry={type === 'password'}
-        placeholder={PlaceHolder}
+        placeholderTextColor={dark ? '#64748B' : LightTheme.outline}
         style={[
           styles.input,
-          errorText && styles.errorInput,
+          {
+            backgroundColor: dark ? '#1E293B' : LightTheme.surface,
+            color: dark ? '#F8FAFC' : LightTheme.onSurface,
+            borderColor,
+          },
+          style,
         ]}
+        {...rest}
       />
-
-      {errorText && errorText && (
-        <Text style={styles.errorText}>{errorText}</Text>
-      )}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
     </View>
   );
 };
 
-export default InputComponent;
-
 const styles = StyleSheet.create({
-  container: {
-    marginBottom:MS(10)
+  wrapper: {
+    marginBottom: VS(12),
   },
-  title: {
-    fontSize: 16,
-    color: C.BLACK,
-    textAlign: 'left',
-    marginBottom: VS(8),
+  label: {
+    fontFamily: Fonts.medium,
+    fontSize: MS(13),
+    fontWeight: '500',
+    marginBottom: VS(6),
   },
   input: {
+    height: VS(48),
     borderWidth: 1,
-    borderColor: C.GRAY,
-    borderRadius: 10,
-    height: VS(40),
-    width: '100%',
-    fontSize: 16,
-    color: C.BLACK,
-    backgroundColor: C.WHITE,
-    paddingHorizontal: VS(12),
+    borderRadius: MS(12),
+    paddingHorizontal: HS(14),
+    fontFamily: Fonts.regular,
+    fontSize: MS(15),
   },
-  errorInput: {
-    borderColor: C.RED,
-  },
-  errorText: {
-    color: C.RED,
-    fontSize: 12,
+  error: {
     marginTop: VS(4),
+    fontSize: MS(12),
+    color: LightTheme.error,
   },
 });
+
+export default InputComponent;

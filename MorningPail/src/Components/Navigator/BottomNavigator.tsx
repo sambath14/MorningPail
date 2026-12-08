@@ -1,92 +1,48 @@
-import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import React, { useState } from 'react';
-import { C } from '../../Screens/Utils/ColorFonts';
-import { useNavigation, useRoute } from '@react-navigation/native';
-import { StackNavigationProps } from './StackNavigator';
-import { Home_icon, white_heart } from '../../assets/Images/ImgIndex';
-import { HS, MS, VS } from '../../Screens/Utils/Constants';
+import React from 'react';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Account from '../../Screens/Consumer/Account/Account';
+import Home from '../../Screens/Consumer/Home/Home';
+import Subscriptions from '../../Screens/Consumer/Subscriptions/Subscriptions';
+import Wallet from '../../Screens/Consumer/Wallet/Wallet';
+import { Fonts, LightTheme } from '../../Screens/Utils/ColorFonts';
+import { MS } from '../../Screens/Utils/Constants';
+import { ConsumerTabParamList } from '../../Screens/Utils/Types';
 
-type Option = 'home' | 'favorites';
+const Tab = createBottomTabNavigator<ConsumerTabParamList>();
 
-const BottomNavigator = () => {
-  const route = useRoute();
-  const { navigate } = useNavigation<StackNavigationProps>();
-
-  const navigateTo = (to: Option): void => {
-    navigate(to);
-  };
-
+const BottomNavigator: React.FC = () => {
   return (
-    <View
-      style={{
-        backgroundColor: C.WHITE,
-        flexDirection: 'row',
-        justifyContent: 'space-evenly',
-        alignItems: 'center',
-      }}
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        tabBarActiveTintColor: LightTheme.primary,
+        tabBarInactiveTintColor: LightTheme.outline,
+        tabBarStyle: {
+          backgroundColor: LightTheme.surface,
+          borderTopColor: LightTheme.outlineVariant,
+        },
+        tabBarLabelStyle: {
+          fontFamily: Fonts.semiBold,
+          fontSize: MS(11),
+        },
+        tabBarIcon: ({ color, size }) => {
+          const iconMap: Record<keyof ConsumerTabParamList, string> = {
+            Home: 'home-outline',
+            Subscriptions: 'calendar-check-outline',
+            Wallet: 'wallet-outline',
+            Account: 'account-outline',
+          };
+          return <Icon name={iconMap[route.name]} size={size} color={color} />;
+        },
+      })}
     >
-      <TouchableOpacity
-        activeOpacity={0.6}
-        style={{
-          padding: MS(15),
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-        onPress={() => {
-          navigateTo('home');
-        }}
-      >
-        <Image
-          source={Home_icon}
-          style={{
-            height: VS(25),
-            width: HS(25),
-            tintColor: route.name === 'home' ? C.PRIMARY : C.BLACK,
-          }}
-          resizeMode="contain"
-        />
-        <Text
-          style={{
-            fontSize: MS(16),
-            color: route.name === 'home' ? C.PRIMARY : C.BLACK,
-          }}
-        >
-          Home
-        </Text>
-      </TouchableOpacity>
-      <TouchableOpacity
-        activeOpacity={0.6}
-        style={{
-          padding: MS(15),
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-        onPress={() => {
-          navigateTo('favorites');
-        }}
-      >
-        <Image
-          source={white_heart}
-          style={{
-            height: VS(25),
-            width: HS(25),
-            tintColor: route.name === 'favorites' ? C.PRIMARY : C.BLACK,
-          }}
-          resizeMode="contain"
-        />
-        <Text
-          style={{
-            fontSize: MS(16),
-            color: route.name === 'favorites' ? C.PRIMARY : C.BLACK,
-          }}
-        >
-          Favoutire
-        </Text>
-      </TouchableOpacity>
-    </View>
+      <Tab.Screen name="Home" component={Home} />
+      <Tab.Screen name="Subscriptions" component={Subscriptions} />
+      <Tab.Screen name="Wallet" component={Wallet} />
+      <Tab.Screen name="Account" component={Account} />
+    </Tab.Navigator>
   );
 };
 
 export default BottomNavigator;
-
-const styles = StyleSheet.create({});
