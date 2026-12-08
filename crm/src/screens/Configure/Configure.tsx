@@ -15,7 +15,7 @@ export function Configure() {
   const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
-    get<ConfigData>('/api/admin/configure')
+    get<ConfigData>('/api/admin/settings')
       .then((res) => {
         if (res?.order_cutoff) setOrderCutoff(res.order_cutoff);
         if (res?.rider_lockout) setRiderLockout(res.rider_lockout);
@@ -36,7 +36,7 @@ export function Configure() {
 
     setSaving(true);
     try {
-      await put('/api/admin/configure', {
+      await put('/api/admin/settings', {
         order_cutoff: orderCutoff,
         rider_lockout: riderLockout,
       });

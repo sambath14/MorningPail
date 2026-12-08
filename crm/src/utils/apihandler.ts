@@ -2,7 +2,7 @@ import axios, { type AxiosRequestConfig } from 'axios';
 import { TOKEN_KEY } from './constants';
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000',
+  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000',
   headers: {
     'Content-Type': 'application/json',
   },
@@ -32,29 +32,45 @@ api.interceptors.response.use(
   },
 );
 
+function unwrapResponse<T>(body: unknown): T {
+  if (body && typeof body === 'object' && 'success' in body && 'data' in body) {
+    const record = body as Record<string, unknown>;
+    if ('total' in record) {
+      return {
+        items: record.data,
+        total: record.total,
+        page: record.page,
+        limit: record.limit,
+      } as T;
+    }
+    return record.data as T;
+  }
+  return body as T;
+}
+
 export async function get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
-  const res = await api.get<T>(url, config);
-  return res.data;
+  const res = await api.get(url, config);
+  return unwrapResponse<T>(res.data);
 }
 
 export async function post<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
-  const res = await api.post<T>(url, data, config);
-  return res.data;
+  const res = await api.post(url, data, config);
+  return unwrapResponse<T>(res.data);
 }
 
 export async function patch<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
-  const res = await api.patch<T>(url, data, config);
-  return res.data;
+  const res = await api.patch(url, data, config);
+  return unwrapResponse<T>(res.data);
 }
 
 export async function put<T>(url: string, data?: unknown, config?: AxiosRequestConfig): Promise<T> {
-  const res = await api.put<T>(url, data, config);
-  return res.data;
+  const res = await api.put(url, data, config);
+  return unwrapResponse<T>(res.data);
 }
 
 export async function del<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
-  const res = await api.delete<T>(url, config);
-  return res.data;
+  const res = await api.delete(url, config);
+  return unwrapResponse<T>(res.data);
 }
 
 export default api;
