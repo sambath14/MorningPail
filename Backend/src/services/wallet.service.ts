@@ -1,0 +1,126 @@
+import { PoolClient } from 'pg';
+import { query, withTransaction } from '../config/db';
+import { AppError } from '../utils/errorResponse';
+
+export interface WalletEntryParams {
+  customerId: string;
+  type: 'credit' | 'debit';
+  amount: number;
+  source: string;
+  reason: string;
+  idempotencyKey: string;
+  checkAvailableForDebit?: boolean;
+}
+
+/**
+ * Single transactional function to credit or debit a customer's wallet.
+ * Uses idempotency_key UNIQUE constraint so duplicate calls never double-credit or double-debit.
+ */
+export async function applyWalletEntry(
+  params: WalletEntryParams,
+  externalClient?: PoolClient
+): Promise<{ applied: boolean; balance: number; reserved: number }> {
+  const run = async (client: PoolClient) => {
+    if (params.amount <= 0) {
+      throw new AppError('Wallet amount must be positive', 400);
+    }
+
+    // Ensure wallet row exists
+    await client.query(
+      `INSERT INTO wallets (customer_id, balance, reserved) VALUES ($1, 0, 0) ON CONFLICT DO NOTHING`,
+      [params.customerId]
+    );
+
+    // Lock wallet row
+    const walletRes = await client.query<{ balance: number; reserved: number }>(
+      `SELECT balance, reserved FROM wallets WHERE customer_id = $1 FOR UPDATE`,
+      [params.customerId]
+    );
+    const wallet = walletRes.rows[0];
+
+    const newBalance =
+      params.type === 'credit' ? wallet.balance + params.amount : wallet.balance - params.amount;
+
+    if (params.type === 'debit') {
+      if (params.checkAvailableForDebit) {
+        const available = wallet.balance - wallet.reserved;
+        if (available < params.amount) {
+          throw new AppError('Insufficient available wallet balance', 400);
+        }
+      } else if (newBalance < 0) {
+        throw new AppError('Insufficient wallet balance', 400);
+      }
+    }
+
+    // Idempotent ledger insert
+    const ledgerRes = await client.query(
+      `INSERT INTO wallet_ledger (customer_id, type, amount, source, reason, idempotency_key, balance_after)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (idempotency_key) DO NOTHING
+       RETURNING id`,
+      [
+        params.customerId,
+        params.type,
+        params.amount,
+        params.source,
+        params.reason,
+        params.idempotencyKey,
+        newBalance,
+      ]
+    );
+
+    if (ledgerRes.rows.length === 0) {
+      return { applied: false, balance: wallet.balance, reserved: wallet.reserved };
+    }
+
+    await client.query(
+      `UPDATE wallets SET balance = $1, updated_at = now() WHERE customer_id = $2`,
+      [newBalance, params.customerId]
+    );
+
+    return { applied: true, balance: newBalance, reserved: wallet.reserved };
+  };
+
+  if (externalClient) {
+    return run(externalClient);
+  }
+  return withTransaction(run);
+}
+
+export async function getWallet(customerId: string) {
+  await query(
+    `INSERT INTO wallets (customer_id, balance, reserved) VALUES ($1, 0, 0) ON CONFLICT DO NOTHING`,
+    [customerId]
+  );
+  const res = await query<{ balance: number; reserved: number; updated_at: Date }>(
+    `SELECT balance, reserved, updated_at FROM wallets WHERE customer_id = $1`,
+    [customerId]
+  );
+  const w = res.rows[0];
+  return {
+    balance: w.balance,
+    reserved: w.reserved,
+    available: w.balance - w.reserved,
+    updated_at: w.updated_at,
+  };
+}
+
+export async function getWalletLedger(customerId: string, page = 1, limit = 20) {
+  const offset = (page - 1) * limit;
+  const [rowsRes, countRes] = await Promise.all([
+    query(
+      `SELECT * FROM wallet_ledger WHERE customer_id = $1 ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+      [customerId, limit, offset]
+    ),
+    query<{ count: string }>(
+      `SELECT COUNT(*) AS count FROM wallet_ledger WHERE customer_id = $1`,
+      [customerId]
+    ),
+  ]);
+  return {
+    items: rowsRes.rows,
+    total: Number(countRes.rows[0].count),
+    page,
+    limit,
+  };
+}

@@ -1,0 +1,34 @@
+import { Request, Response } from 'express';
+import { asyncHandler } from '../utils/asyncHandler';
+import { sendSuccess } from '../utils/successResponse';
+import * as walletService from '../services/wallet.service';
+
+export const getMyWallet = asyncHandler(async (req: Request, res: Response) => {
+  const wallet = await walletService.getWallet(req.user!.id);
+  sendSuccess(res, wallet, 'Wallet fetched');
+});
+
+export const getMyLedger = asyncHandler(async (req: Request, res: Response) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const result = await walletService.getWalletLedger(req.user!.id, page, limit);
+  sendSuccess(res, result.items, 'Wallet ledger fetched', 200, {
+    page: result.page,
+    limit: result.limit,
+    total: result.total,
+  });
+});
+
+export const adminAdjustWallet = asyncHandler(async (req: Request, res: Response) => {
+  const { customerId, type, amount, reason, idempotencyKey } = req.body;
+  const result = await walletService.applyWalletEntry({
+    customerId,
+    type,
+    amount,
+    source: type === 'credit' ? 'admin_credit' : 'admin_debit',
+    reason,
+    idempotencyKey,
+    checkAvailableForDebit: type === 'debit',
+  });
+  sendSuccess(res, result, result.applied ? 'Wallet adjusted' : 'Duplicate request ignored');
+});

@@ -1,0 +1,160 @@
+import crypto from 'crypto';
+import { Request, Response } from 'express';
+import { asyncHandler } from '../utils/asyncHandler';
+import { sendSuccess } from '../utils/successResponse';
+import * as adminService from '../services/admin.service';
+import * as walletService from '../services/wallet.service';
+import * as productService from '../services/product.service';
+import * as settingsService from '../services/settings.service';
+
+export const getDashboard = asyncHandler(async (_req: Request, res: Response) => {
+  const stats = await adminService.getDashboardStats();
+  sendSuccess(res, stats, 'Dashboard fetched');
+});
+
+export const getTomorrowDemand = asyncHandler(async (_req: Request, res: Response) => {
+  const demand = await adminService.getTomorrowDemand();
+  sendSuccess(res, demand, 'Tomorrow demand fetched');
+});
+
+export const listCustomers = asyncHandler(async (req: Request, res: Response) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const search = req.query.search as string | undefined;
+  const result = await adminService.listCustomers(page, limit, search);
+  sendSuccess(res, result.items, 'Customers fetched', 200, {
+    page: result.page,
+    limit: result.limit,
+    total: result.total,
+  });
+});
+
+export const getCustomerDetails = asyncHandler(async (req: Request, res: Response) => {
+  const data = await adminService.getCustomerDetails(req.params.id as string);
+  sendSuccess(res, data, 'Customer details fetched');
+});
+
+export const adjustCustomerWallet = asyncHandler(async (req: Request, res: Response) => {
+  const customerId = req.params.id as string;
+  const { type, amount, reason, idempotencyKey } = req.body;
+  const result = await walletService.applyWalletEntry({
+    customerId,
+    type,
+    amount,
+    source: type === 'credit' ? 'admin_credit' : 'admin_debit',
+    reason,
+    idempotencyKey: idempotencyKey ?? `admin_${crypto.randomUUID()}`,
+    checkAvailableForDebit: type === 'debit',
+  });
+  sendSuccess(res, result, result.applied ? 'Wallet adjusted' : 'Duplicate request ignored');
+});
+
+export const updateCustomerLocation = asyncHandler(async (req: Request, res: Response) => {
+  const { address, lat, lng } = req.body;
+  const updated = await adminService.updateCustomerLocation(
+    req.params.id as string,
+    address,
+    lat,
+    lng
+  );
+  sendSuccess(res, updated, 'Customer location updated');
+});
+
+export const assignRider = asyncHandler(async (req: Request, res: Response) => {
+  const { riderId, lockAssignment } = req.body;
+  const updated = await adminService.assignRiderToCustomer(
+    req.params.id as string,
+    riderId,
+    lockAssignment
+  );
+  sendSuccess(res, updated, 'Rider assignment updated');
+});
+
+export const listRiders = asyncHandler(async (_req: Request, res: Response) => {
+  const riders = await adminService.listRiders();
+  sendSuccess(res, riders, 'Riders fetched');
+});
+
+export const getRiderDetails = asyncHandler(async (req: Request, res: Response) => {
+  const data = await adminService.getRiderDetails(req.params.id as string);
+  sendSuccess(res, data, 'Rider details fetched');
+});
+
+export const addRider = asyncHandler(async (req: Request, res: Response) => {
+  const rider = await adminService.addRider(req.body);
+  sendSuccess(res, rider, 'Rider created', 201);
+});
+
+export const updateRouteOrder = asyncHandler(async (req: Request, res: Response) => {
+  const result = await adminService.updateRiderRouteOrder(
+    req.params.id as string,
+    req.body.customerIds
+  );
+  sendSuccess(res, result, 'Route order updated');
+});
+
+export const listProducts = asyncHandler(async (_req: Request, res: Response) => {
+  const products = await productService.listProducts({ activeOnly: false });
+  sendSuccess(res, products, 'Products fetched');
+});
+
+export const createProduct = asyncHandler(async (req: Request, res: Response) => {
+  const product = await productService.createProduct(req.body);
+  sendSuccess(res, product, 'Product created', 201);
+});
+
+export const updateProduct = asyncHandler(async (req: Request, res: Response) => {
+  const product = await productService.updateProduct(req.params.id as string, req.body);
+  sendSuccess(res, product, 'Product updated');
+});
+
+export const deleteProduct = asyncHandler(async (req: Request, res: Response) => {
+  const product = await productService.updateProduct(req.params.id as string, { active: false });
+  sendSuccess(res, product, 'Product deactivated');
+});
+
+export const listOffers = asyncHandler(async (_req: Request, res: Response) => {
+  const offers = await adminService.listOffersAdmin();
+  sendSuccess(res, offers, 'Offers fetched');
+});
+
+export const createOffer = asyncHandler(async (req: Request, res: Response) => {
+  const offer = await adminService.createOffer(req.body);
+  sendSuccess(res, offer, 'Offer created', 201);
+});
+
+export const updateOffer = asyncHandler(async (req: Request, res: Response) => {
+  const offer = await adminService.updateOffer(req.params.id as string, req.body);
+  sendSuccess(res, offer, 'Offer updated');
+});
+
+export const deleteOffer = asyncHandler(async (req: Request, res: Response) => {
+  const offer = await adminService.updateOffer(req.params.id as string, { active: false });
+  sendSuccess(res, offer, 'Offer deactivated');
+});
+
+export const listPayments = asyncHandler(async (req: Request, res: Response) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const search = req.query.search as string | undefined;
+  const status = req.query.status as string | undefined;
+  const result = await adminService.listPayments(page, limit, search, status);
+  sendSuccess(res, result.items, 'Payments fetched', 200, {
+    page: result.page,
+    limit: result.limit,
+    total: result.total,
+  });
+});
+
+export const getSettings = asyncHandler(async (_req: Request, res: Response) => {
+  const settings = await settingsService.getSettings();
+  sendSuccess(res, settings, 'Settings fetched');
+});
+
+export const putSettings = asyncHandler(async (req: Request, res: Response) => {
+  const updated = await settingsService.updateSettings({
+    order_cutoff_ist: req.body.order_cutoff_ist ?? req.body.order_cutoff,
+    rider_lockout_ist: req.body.rider_lockout_ist ?? req.body.rider_lockout,
+  });
+  sendSuccess(res, updated, 'Settings updated');
+});
