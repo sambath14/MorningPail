@@ -1,28 +1,145 @@
-export interface BookListResponse {
-count: number;
-next: string | null; // URL of next page, null on last page
-previous: string | null;
-results: Book[];
-}
-export interface Book {
-id: number;
-title: string;
-authors: Person[];
-translators: Person[];
-subjects: string[];
-bookshelves: string[];
-languages: string[];
-summaries: string[];
-formats: Record<string, string>; // MIME type -> URL
-download_count: number;
-copyright: boolean | null;
-media_type: string;
-}
-// Used for both authors and translators
-export interface Person {
-name: string;
-birth_year: number | null;
-death_year: number | null;
+export type UserRole = 'consumer' | 'rider';
+
+export interface User {
+  id: string;
+  name: string;
+  phone: string;
+  role: UserRole;
+  address?: string;
+  landmark?: string;
+  latitude?: number;
+  longitude?: number;
+  locationConfirmed?: boolean;
+  deliveryInstructions?: string;
+  streakDays?: number;
+  walletBalance?: number;
 }
 
-export type filterOptions = 'Title A–Z'| 'Title Z–A'|'Author A–Z'|'Author Z–A'|'Download Count High to Low'|'Download Count Low to High'
+export type SubscriptionFrequency =
+  | 'Daily'
+  | 'Alternate'
+  | 'Weekdays'
+  | 'Weekends';
+
+export type SubscriptionDuration =
+  | '1 week'
+  | '2 weeks'
+  | '1 month'
+  | '3 months';
+
+export interface Product {
+  id: string;
+  name: string;
+  unit: string;
+  price: number;
+  mrp?: number;
+  category: string;
+  imageUrl?: string;
+  description?: string;
+  subscribable: boolean;
+  inStock: boolean;
+  badge?: string;
+}
+
+export interface CartItem {
+  id: string;
+  product: Product;
+  quantity: number;
+  orderType: 'once' | 'subscribe';
+  frequency?: SubscriptionFrequency;
+  duration?: SubscriptionDuration;
+}
+
+export interface Subscription {
+  id: string;
+  productId: string;
+  productName: string;
+  unit: string;
+  pricePerUnit: number;
+  quantity: number;
+  frequency: SubscriptionFrequency;
+  duration: SubscriptionDuration;
+  status: 'active' | 'paused' | 'cancelled';
+  nextDeliveryDate: string;
+  skippedDates: string[];
+}
+
+export interface WalletTransaction {
+  id: string;
+  type: 'credit' | 'debit';
+  amount: number;
+  description: string;
+  createdAt: string;
+  referenceId?: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  read: boolean;
+  type: 'delivery' | 'wallet' | 'offer' | 'system';
+}
+
+export type StopStatus = 'pending' | 'delivered' | 'not_delivered';
+
+export interface RiderStopItem {
+  productName: string;
+  unit: string;
+  quantity: number;
+}
+
+export interface RiderStop {
+  id: string;
+  sequence: number;
+  customerName: string;
+  customerPhone: string;
+  address: string;
+  landmark?: string;
+  deliveryInstructions?: string;
+  latitude: number;
+  longitude: number;
+  items: RiderStopItem[];
+  status: StopStatus;
+  completedAt?: string;
+  failureReason?: string;
+  photoUri?: string;
+}
+
+export interface OfflineQueueAction {
+  clientActionId: string;
+  stopId: string;
+  action: 'delivered' | 'not_delivered';
+  latitude?: number;
+  longitude?: number;
+  photoUri?: string;
+  reason?: string;
+  createdAt: string;
+  synced: boolean;
+  attempts: number;
+}
+
+export type RootStackParamList = {
+  SplashScreen: undefined;
+  RoleSelect: undefined;
+  Login: { role: UserRole };
+  ConsumerTabs: undefined;
+  ProductDetails: { product: Product };
+  Cart: undefined;
+  SubscriptionDetails: { subscriptionId: string };
+  SkipPause: { subscriptionId: string };
+  Profile: undefined;
+  Notifications: undefined;
+  Rewards: undefined;
+  RiderRoute: undefined;
+  StopDetails: { stopId: string };
+  PhotoConfirm: { stopId: string; photoUri: string; latitude?: number; longitude?: number };
+};
+
+export type ConsumerTabParamList = {
+  Home: undefined;
+  Subscriptions: undefined;
+  Wallet: undefined;
+  Account: undefined;
+};
