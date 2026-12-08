@@ -42,12 +42,19 @@ api.interceptors.response.use(
   },
 );
 
+function unwrapResponse<T>(body: unknown): T {
+  if (body && typeof body === 'object' && 'success' in body && 'data' in body) {
+    return (body as { data: T }).data;
+  }
+  return body as T;
+}
+
 export const get = async <T>(
   url: string,
   config?: AxiosRequestConfig,
 ): Promise<T> => {
-  const response = await api.get<T>(url, config);
-  return response.data;
+  const response = await api.get(url, config);
+  return unwrapResponse<T>(response.data);
 };
 
 export const post = async <T>(
@@ -55,8 +62,8 @@ export const post = async <T>(
   data?: unknown,
   config?: AxiosRequestConfig,
 ): Promise<T> => {
-  const response = await api.post<T>(url, data, config);
-  return response.data;
+  const response = await api.post(url, data, config);
+  return unwrapResponse<T>(response.data);
 };
 
 export const patch = async <T>(
@@ -64,8 +71,8 @@ export const patch = async <T>(
   data?: unknown,
   config?: AxiosRequestConfig,
 ): Promise<T> => {
-  const response = await api.patch<T>(url, data, config);
-  return response.data;
+  const response = await api.patch(url, data, config);
+  return unwrapResponse<T>(response.data);
 };
 
 export const put = async <T>(
@@ -73,16 +80,16 @@ export const put = async <T>(
   data?: unknown,
   config?: AxiosRequestConfig,
 ): Promise<T> => {
-  const response = await api.put<T>(url, data, config);
-  return response.data;
+  const response = await api.put(url, data, config);
+  return unwrapResponse<T>(response.data);
 };
 
 export const del = async <T>(
   url: string,
   config?: AxiosRequestConfig,
 ): Promise<T> => {
-  const response = await api.delete<T>(url, config);
-  return response.data;
+  const response = await api.delete(url, config);
+  return unwrapResponse<T>(response.data);
 };
 
 export default api;
