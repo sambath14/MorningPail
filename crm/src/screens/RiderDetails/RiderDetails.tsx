@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, UserMinus } from 'lucide-react';
+import { ArrowLeft, UserMinus, RefreshCw } from 'lucide-react';
 import { AdminLayout } from '../../common/Sidebar';
 import { StatCard } from '../../common/StatCard';
 import { StatusBadge } from '../../common/StatusBadge';
@@ -8,78 +8,57 @@ import { Table, type Column } from '../../common/Table';
 import { Toast, type ToastState } from '../../common/Toast';
 import { del, get } from '../../utils/apihandler';
 import { CRM_ENDPOINTS } from '../../constants/api';
-
-interface RiderCustomer {
-  id: string;
-  name: string;
-  address: string;
-  todayStatus: 'DELIVERED' | 'PENDING' | 'NOT_DELIVERED';
-}
-
-interface RiderDetail {
-  id: string;
-  name: string;
-  mobile: string;
-  delivered: number;
-  pending: number;
-  notDelivered: number;
-  customers: RiderCustomer[];
-}
-
-const MOCK_RIDER: RiderDetail = {
-  id: 'r-1',
-  name: 'Ramesh Kumar',
-  mobile: '+91 98450 22334',
-  delivered: 48,
-  pending: 2,
-  notDelivered: 1,
-  customers: [
-    { id: 'c-101', name: 'Ananya Sharma', address: '12th Main, Indiranagar', todayStatus: 'DELIVERED' },
-    { id: 'c-104', name: 'Karthik Rao', address: '8th Cross, Indiranagar', todayStatus: 'PENDING' },
-  ],
-};
+import type { RiderCustomerStop, RiderDetailResponse } from '../../types/crm';
 
 export function RiderDetails() {
-  const { id } = useParams();
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [rider, setRider] = useState<RiderDetail>(MOCK_RIDER);
+
+  const [data, setData] = useState<RiderDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  useEffect(() => {
+  const fetchRider = useCallback(() => {
     if (!id) {
+      setLoadError('Missing rider ID.');
       setLoading(false);
       return;
     }
-    let active = true;
     setLoading(true);
-    get<RiderDetail>(CRM_ENDPOINTS.RIDER_DETAILS(id))
+    setLoadError('');
+    get<RiderDetailResponse>(CRM_ENDPOINTS.RIDER_DETAILS(id))
       .then((res) => {
-        if (active && res) setRider(res);
+        if (!res) {
+          setLoadError('Rider not found.');
+          return;
+        }
+        setData(res);
       })
       .catch((err: unknown) => {
-        if (!active) return;
         const msg =
           (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
           'Failed to load rider details.';
-        setToast({ message: msg, type: 'error' });
+        setLoadError(msg);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        setLoading(false);
       });
-    return () => {
-      active = false;
-    };
   }, [id]);
 
-  const handleUnassign = async (customerId: string) => {
+  useEffect(() => {
+    fetchRider();
+  }, [fetchRider]);
+
+  const rider = data ? (data.rider ?? data) : null;
+  const customers: RiderCustomerStop[] = data?.customers ?? [];
+
+  const handleUnassign = async (customerId: string | number) => {
+    if (!id) return;
     try {
-      await del(CRM_ENDPOINTS.UNASSIGN_RIDER_CUSTOMER(rider.id, customerId));
-      setRider((prev) => ({
-        ...prev,
-        customers: (prev?.customers ?? []).filter((c) => c.id !== customerId),
-      }));
+      await del(CRM_ENDPOINTS.UNASSIGN_RIDER_CUSTOMER(id, String(customerId)));
       setToast({ message: 'Customer unassigned from rider.', type: 'success' });
+      fetchRider();
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
@@ -88,7 +67,7 @@ export function RiderDetails() {
     }
   };
 
-  const columns: Column<RiderCustomer>[] = [
+  const columns: Column<RiderCustomerStop>[] = [
     {
       key: 'name',
       header: 'Customer',
@@ -98,26 +77,33 @@ export function RiderDetails() {
           onClick={() => navigate(`/customers/${r.id}`)}
           className="font-medium text-fresh-blue hover:underline"
         >
-          {r.name}
+          {r.name ?? 'Unnamed Customer'}
         </button>
       ),
     },
-    { key: 'address', header: 'Address', render: (r) => <span className="text-ink-muted">{r.address}</span> },
+    {
+      key: 'address',
+      header: 'Address',
+      render: (r) => <span className="text-ink-muted">{r.address ?? '—'}</span>,
+    },
     {
       key: 'status',
       header: "Today's Delivery",
-      render: (r) => (
-        <StatusBadge
-          label={(r?.todayStatus ?? 'PENDING').replace('_', ' ')}
-          variant={
-            r?.todayStatus === 'DELIVERED'
-              ? 'success'
-              : r?.todayStatus === 'PENDING'
-                ? 'warning'
-                : 'error'
-          }
-        />
-      ),
+      render: (r) => {
+        const status = (r.todayStatus ?? r.status ?? 'PENDING').toUpperCase();
+        return (
+          <StatusBadge
+            label={status.replace('_', ' ')}
+            variant={
+              status === 'DELIVERED'
+                ? 'success'
+                : status === 'PENDING'
+                  ? 'warning'
+                  : 'error'
+            }
+          />
+        );
+      },
     },
     {
       key: 'action',
@@ -138,8 +124,8 @@ export function RiderDetails() {
 
   return (
     <AdminLayout
-      title={rider.name}
-      subtitle={rider.mobile}
+      title={rider?.name ?? 'Rider Details'}
+      subtitle={rider?.mobile ?? rider?.phone ?? 'Loading rider profile'}
       actions={
         <button
           type="button"
@@ -151,14 +137,36 @@ export function RiderDetails() {
         </button>
       }
     >
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard title="Today Delivered" value={rider.delivered} accent="green" />
-        <StatCard title="Today Pending" value={rider.pending} accent="amber" />
-        <StatCard title="Today Not Delivered" value={rider.notDelivered} accent="red" />
-      </div>
+      {loading ? (
+        <div className="rounded-xl border border-border bg-surface p-8 text-center text-sm text-ink-muted">
+          Loading rider details...
+        </div>
+      ) : loadError || !rider ? (
+        <div className="flex flex-col items-center justify-center rounded-xl border border-error/30 bg-error-container p-6 text-center">
+          <p className="text-sm font-medium text-on-error-container">
+            {loadError || 'Rider not found.'}
+          </p>
+          <button
+            type="button"
+            onClick={fetchRider}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-fresh-blue"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retry
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <StatCard title="Today Delivered" value={rider.delivered ?? 0} accent="green" />
+            <StatCard title="Today Pending" value={rider.pending ?? 0} accent="amber" />
+            <StatCard title="Today Not Delivered" value={rider.notDelivered ?? 0} accent="red" />
+          </div>
 
-      <h2 className="mb-3 text-sm font-semibold text-ink">Assigned Customers</h2>
-      <Table columns={columns} data={rider?.customers ?? []} rowKey={(r) => String(r.id)} loading={loading} />
+          <h2 className="mb-3 text-sm font-semibold text-ink">Assigned Customers</h2>
+          <Table columns={columns} data={customers} rowKey={(r) => String(r.id)} />
+        </>
+      )}
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </AdminLayout>

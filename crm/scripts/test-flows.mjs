@@ -94,11 +94,18 @@ try {
     defaultViewport: { width: 1440, height: 900 },
   });
 
+  const badUrlPattern = /(undefined|null|\[object)/i;
   const page = await browser.newPage();
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
   page.on('requestfailed', (req) => errors.push(`requestfailed: ${req.url()} (${req.failure()?.errorText})`));
+  page.on('request', (req) => {
+    const afterHost = req.url().replace(/^https?:\/\/[^/]+/, '');
+    if (badUrlPattern.test(afterHost) || afterHost.includes('//')) {
+      errors.push(`Bad request URL: ${req.url()}`);
+    }
+  });
   page.on('response', (res) => {
-    if (res.status() >= 400 && !res.url().includes('/api/admin/configure')) {
+    if (res.status() >= 400 && !res.url().includes('/api/admin/settings')) {
       errors.push(`HTTP ${res.status()} on ${res.url()}`);
     }
   });
@@ -196,18 +203,31 @@ try {
       }
       if (pathname.match(/^\/api\/admin\/customers\/\d+$/) && method === 'GET') {
         const id = pathname.split('/').pop();
-        return json(mockDb.customers.find((c) => String(c.id) === id) || mockDb.customers[0]);
+        const found = mockDb.customers.find((c) => String(c.id) === id) || mockDb.customers[0];
+        return json({ customer: found, subscriptions: found.subscriptions ?? [], ledger: found.ledger ?? [] });
       }
       if (pathname.endsWith('/rider') && method === 'PATCH') {
+        const id = pathname.split('/')[4];
+        const c = mockDb.customers.find((x) => String(x.id) === id);
+        const r = mockDb.riders.find((x) => String(x.id) === String(body.riderId));
+        if (c && r) {
+          c.riderId = r.id;
+          c.riderName = r.name;
+        }
         return json({ updated: true });
       }
       if (pathname.endsWith('/wallet') && method === 'POST') {
+        const id = pathname.split('/')[4];
+        const c = mockDb.customers.find((x) => String(x.id) === id);
+        if (c) {
+          c.walletBalance = (c.walletBalance ?? 0) + Number(body.amount ?? 0);
+        }
         return json({ updated: true });
       }
-      if (pathname === '/api/admin/configure' && method === 'GET') {
+      if (pathname === '/api/admin/settings' && method === 'GET') {
         return json({ order_cutoff: '20:00', rider_lockout: '07:00' });
       }
-      if (pathname === '/api/admin/configure' && method === 'PUT') {
+      if (pathname === '/api/admin/settings' && (method === 'PATCH' || method === 'PUT')) {
         return req.respond({
           status: 500,
           contentType: 'application/json',
@@ -337,12 +357,25 @@ try {
   // 8. Error handling regression: failed API shows error toast without crashing
   if (!backendUp) {
     await page.goto(`${baseUrl}/#/configure`, { waitUntil: 'networkidle2' });
-    await page.waitForSelector('button[type="submit"]');
-    await page.click('button[type="submit"]');
+    await page.waitForFunction(
+      () =>
+        window.location.hash === '#/configure' &&
+        document.querySelector('h1')?.textContent?.includes('Configure') &&
+        document.querySelector('button[type="submit"]') !== null,
+      { timeout: 5000 },
+    );
+    await page.evaluate(() => {
+      const btn = document.querySelector('button[type="submit"]');
+      if (btn instanceof HTMLButtonElement) btn.click();
+    });
     await page.waitForFunction(
       () => document.body.innerText.includes('Simulated server error on configure'),
       { timeout: 5000 },
-    );
+    ).catch(async (e) => {
+      const txt = await page.evaluate(() => document.body.innerText);
+      console.error('Step 8 debug innerText:', txt, 'errors:', errors);
+      throw e;
+    });
     console.log('✓ 8. Failed API response displays server error toast and keeps view stable');
   }
 

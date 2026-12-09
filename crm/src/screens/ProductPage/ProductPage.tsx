@@ -7,26 +7,9 @@ import { Toast, type ToastState } from '../../common/Toast';
 import { get, post, patch } from '../../utils/apihandler';
 import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatCurrency } from '../../utils/formatDate';
+import type { ProductDetailResponse } from '../../types/crm';
 
 type FrequencyKey = 'daily' | 'alternate' | 'weekdays';
-
-interface ProductApiShape {
-  id: number | string;
-  name?: string;
-  category?: string;
-  unit?: string;
-  pricePaise?: number;
-  price?: number;
-  description?: string | null;
-  imageUrl?: string | null;
-  active?: boolean;
-  allowOneTime?: boolean;
-  allow_one_time?: boolean;
-  allowSubscription?: boolean;
-  allow_subscription?: boolean;
-  subscriptionFrequencies?: FrequencyKey[];
-  subscriptionPlanDays?: number[];
-}
 
 const CATEGORIES = ['Milk', 'Curd & Paneer', 'Ghee & Butter'] as const;
 
@@ -55,6 +38,7 @@ export function ProductPage() {
 
   const [loading, setLoading] = useState(!isNew);
   const [loadError, setLoadError] = useState('');
+  const [retryKey, setRetryKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -82,7 +66,7 @@ export function ProductPage() {
     setLoading(true);
     setLoadError('');
 
-    get<ProductApiShape>(CRM_ENDPOINTS.PRODUCT_BY_ID(id))
+    get<ProductDetailResponse>(CRM_ENDPOINTS.PRODUCT_BY_ID(id))
       .then((res) => {
         if (!mounted || !res) return;
         setName(res.name ?? '');
@@ -123,7 +107,7 @@ export function ProductPage() {
     return () => {
       mounted = false;
     };
-  }, [id, isNew]);
+  }, [id, isNew, retryKey]);
 
   const toggleFrequency = (key: FrequencyKey) => {
     if (readOnly) return;
@@ -242,8 +226,15 @@ export function ProductPage() {
           Loading product...
         </div>
       ) : loadError ? (
-        <div className="rounded-xl border border-error/30 bg-error-container p-6 text-sm text-on-error-container">
-          {loadError}
+        <div className="flex flex-col items-center justify-center rounded-xl border border-error/30 bg-error-container p-6 text-center">
+          <p className="text-sm font-medium text-on-error-container">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => setRetryKey((k) => k + 1)}
+            className="mt-3 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-fresh-blue"
+          >
+            Retry
+          </button>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-3">

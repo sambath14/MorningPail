@@ -11,6 +11,17 @@ const api = axios.create({
 
 api.interceptors.request.use(
   (config) => {
+    if (import.meta.env.DEV && config.url) {
+      const urlPath = config.url.replace(/^https?:\/\/[^/]+/, '');
+      if (
+        urlPath.includes('undefined') ||
+        urlPath.includes('null') ||
+        urlPath.includes('[object') ||
+        urlPath.includes('//')
+      ) {
+        throw new Error(`Unsafe request path detected in dev: "${config.url}"`);
+      }
+    }
     const token = localStorage.getItem(TOKEN_KEY);
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -55,6 +66,16 @@ export interface PaginatedList<T> {
   limit: number;
   total: number;
 }
+
+/**
+ * API helper return shapes:
+ * - `get<T>`, `post<T>`, `patch<T>`, `put<T>`, `del<T>`:
+ *   Unwraps `{ success: true, data }` and returns the inner `data` directly as `T`.
+ *   If the response is paginated (`{ success: true, data: [...], total, page, limit }`),
+ *   `unwrapResponse` returns `{ items, total, page, limit }`.
+ * - `getList<T>`:
+ *   Explicitly returns `PaginatedList<T>` (`{ items: T[], page: number, limit: number, total: number }`).
+ */
 
 export async function getList<T>(url: string, config?: AxiosRequestConfig): Promise<PaginatedList<T>> {
   const res = await api.get(url, config);

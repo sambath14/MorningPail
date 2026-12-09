@@ -7,34 +7,11 @@ import { Toast, type ToastState } from '../../common/Toast';
 import { get, post, patch } from '../../utils/apihandler';
 import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatCurrency } from '../../utils/formatDate';
+import type { OfferDetailResponse } from '../../types/crm';
 
 type OfferType = 'recharge_bonus' | 'subscription_discount' | 'trial_price' | 'free_days';
 type DiscountType = 'percent' | 'flat';
 type EligibilityType = 'all' | 'new' | 'existing';
-
-interface OfferApiShape {
-  id: number | string;
-  title?: string;
-  description?: string;
-  type?: OfferType;
-  discountType?: DiscountType | null;
-  value?: number | null;
-  maxDiscountPaise?: number | null;
-  minAmountPaise?: number | null;
-  trialDays?: number | null;
-  trialPricePaise?: number | null;
-  freeDays?: number | null;
-  planDays?: number | null;
-  eligibility?: EligibilityType;
-  startsAt?: string;
-  endsAt?: string;
-  perCustomerLimit?: number | null;
-  totalLimit?: number | null;
-  active?: boolean;
-  status?: string;
-  usedCount?: number;
-  totalDiscountPaise?: number;
-}
 
 function toDatetimeLocal(iso?: string): string {
   if (!iso) return '';
@@ -56,6 +33,7 @@ export function OfferPage() {
 
   const [loading, setLoading] = useState(isEdit);
   const [loadError, setLoadError] = useState('');
+  const [retryKey, setRetryKey] = useState(0);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -92,7 +70,7 @@ export function OfferPage() {
     setLoading(true);
     setLoadError('');
 
-    get<OfferApiShape>(CRM_ENDPOINTS.OFFER_BY_ID(id))
+    get<OfferDetailResponse>(CRM_ENDPOINTS.OFFER_BY_ID(id))
       .then((res) => {
         if (!mounted || !res) return;
         setTitle(res.title ?? '');
@@ -140,7 +118,7 @@ export function OfferPage() {
     return () => {
       mounted = false;
     };
-  }, [id, isEdit]);
+  }, [id, isEdit, retryKey]);
 
   const isPercentOrFlat = type === 'recharge_bonus' || type === 'subscription_discount';
 
@@ -276,8 +254,15 @@ export function OfferPage() {
           Loading offer...
         </div>
       ) : loadError ? (
-        <div className="rounded-xl border border-error/30 bg-error-container p-6 text-sm text-on-error-container">
-          {loadError}
+        <div className="flex flex-col items-center justify-center rounded-xl border border-error/30 bg-error-container p-6 text-center">
+          <p className="text-sm font-medium text-on-error-container">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => setRetryKey((k) => k + 1)}
+            className="mt-3 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-fresh-blue"
+          >
+            Retry
+          </button>
         </div>
       ) : (
         <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 lg:grid-cols-3">
