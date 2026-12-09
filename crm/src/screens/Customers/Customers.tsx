@@ -9,6 +9,7 @@ import { StatusBadge } from '../../common/StatusBadge';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePagination } from '../../hooks/usePagination';
 import { get } from '../../utils/apihandler';
+import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatCurrency } from '../../utils/formatDate';
 
 interface CustomerRow {
@@ -64,13 +65,13 @@ export function Customers() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    get<{ items: CustomerRow[]; total: number }>('/api/admin/customers', {
+    get<{ items: CustomerRow[]; total: number }>(CRM_ENDPOINTS.CUSTOMERS, {
       params: { search: debouncedSearch, filter, page, limit },
     })
       .then((res) => {
         if (active && res?.items) {
           setRows(res.items);
-          setTotal(res.total ?? res.items.length);
+          setTotal(res?.total ?? res?.items?.length ?? 0);
         }
       })
       .catch(() => {

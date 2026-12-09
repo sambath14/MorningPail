@@ -3,6 +3,7 @@ import { AdminLayout } from '../../common/Sidebar';
 import { StatusBadge } from '../../common/StatusBadge';
 import { Table, type Column } from '../../common/Table';
 import { get } from '../../utils/apihandler';
+import { CRM_ENDPOINTS } from '../../constants/api';
 
 interface ProductSummary {
   productName: string;
@@ -79,7 +80,7 @@ export function TomorrowDemand() {
 
   useEffect(() => {
     let active = true;
-    get<TomorrowDemandData>('/api/admin/demand/tomorrow')
+    get<TomorrowDemandData>(CRM_ENDPOINTS.TOMORROW_DEMAND)
       .then((res) => {
         if (active && res) setData(res);
       })
@@ -119,7 +120,7 @@ export function TomorrowDemand() {
         <div className="rounded-xl border border-border bg-surface p-5">
           <h2 className="mb-3 text-sm font-semibold text-ink">Product Summary Totals</h2>
           <div className="space-y-2.5">
-            {data.productSummary.map((item) => (
+            {(data?.productSummary ?? []).map((item) => (
               <div
                 key={item.productName}
                 className="flex items-center justify-between rounded-lg bg-surface-low px-3.5 py-2.5 text-sm"
@@ -137,7 +138,7 @@ export function TomorrowDemand() {
         <div className="rounded-xl border border-border bg-surface p-5">
           <h2 className="mb-3 text-sm font-semibold text-ink">Per-Rider Load Breakdown</h2>
           <div className="space-y-2.5">
-            {data.riderLoad.map((rider) => (
+            {(data?.riderLoad ?? []).map((rider) => (
               <div
                 key={rider.riderId}
                 className="flex items-center justify-between rounded-lg bg-surface-low px-3.5 py-2.5 text-sm"

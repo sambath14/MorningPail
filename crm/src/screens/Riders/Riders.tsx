@@ -10,6 +10,7 @@ import { Toast, type ToastState } from '../../common/Toast';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePagination } from '../../hooks/usePagination';
 import { get, post } from '../../utils/apihandler';
+import { CRM_ENDPOINTS } from '../../constants/api';
 
 interface RiderRow {
   id: string;
@@ -43,13 +44,13 @@ export function Riders() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    get<{ items: RiderRow[]; total: number }>('/api/admin/riders', {
+    get<{ items: RiderRow[]; total: number }>(CRM_ENDPOINTS.RIDERS, {
       params: { search: debouncedSearch, page, limit },
     })
       .then((res) => {
         if (active && res?.items) {
           setRows(res.items);
-          setTotal(res.total ?? res.items.length);
+          setTotal(res?.total ?? res?.items?.length ?? 0);
         }
       })
       .catch(() => {
@@ -76,7 +77,7 @@ export function Riders() {
     e.preventDefault();
     if (!name.trim() || !mobile.trim()) return;
     try {
-      await post('/api/admin/riders', {
+      await post(CRM_ENDPOINTS.RIDERS, {
         name: name.trim(),
         mobile: mobile.trim(),
         routeLatLng: latLng.trim() || undefined,

@@ -14,6 +14,7 @@ import {
 import { AdminLayout } from '../../common/Sidebar';
 import { StatCard } from '../../common/StatCard';
 import { get } from '../../utils/apihandler';
+import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatCurrency } from '../../utils/formatDate';
 
 interface RiderRouteProgress {
@@ -87,7 +88,7 @@ export function Dashboard() {
 
   useEffect(() => {
     let active = true;
-    get<DashboardStats>('/api/admin/dashboard')
+    get<DashboardStats>(CRM_ENDPOINTS.DASHBOARD)
       .then((data) => {
         if (active && data) setStats(data);
       })
@@ -190,7 +191,7 @@ export function Dashboard() {
         </div>
 
         <div className="space-y-4">
-          {stats.todayRoutes.map((route) => {
+          {(stats.todayRoutes ?? []).map((route) => {
             const pct =
               route.total > 0
                 ? Math.round((route.delivered / route.total) * 100)

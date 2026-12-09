@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { AdminLayout } from '../../common/Sidebar';
 import { Toast, type ToastState } from '../../common/Toast';
 import { get, put } from '../../utils/apihandler';
+import { CRM_ENDPOINTS } from '../../constants/api';
 
 interface ConfigData {
   order_cutoff: string;
@@ -15,7 +16,7 @@ export function Configure() {
   const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
-    get<ConfigData>('/api/admin/settings')
+    get<ConfigData>(CRM_ENDPOINTS.SETTINGS)
       .then((res) => {
         if (res?.order_cutoff) setOrderCutoff(res.order_cutoff);
         if (res?.rider_lockout) setRiderLockout(res.rider_lockout);
@@ -36,7 +37,7 @@ export function Configure() {
 
     setSaving(true);
     try {
-      await put('/api/admin/settings', {
+      await put(CRM_ENDPOINTS.SETTINGS, {
         order_cutoff: orderCutoff,
         rider_lockout: riderLockout,
       });

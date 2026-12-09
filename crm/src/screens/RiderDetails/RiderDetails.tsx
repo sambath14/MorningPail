@@ -7,6 +7,8 @@ import { StatusBadge } from '../../common/StatusBadge';
 import { Table, type Column } from '../../common/Table';
 import { Toast, type ToastState } from '../../common/Toast';
 import { del, get } from '../../utils/apihandler';
+import { API_ENDPOINTS } from '../../constants/api';
+import { CRM_ENDPOINTS } from '../../constants/api';
 
 interface RiderCustomer {
   id: string;
@@ -46,7 +48,7 @@ export function RiderDetails() {
 
   useEffect(() => {
     if (!id) return;
-    get<RiderDetail>(`/api/admin/riders/${id}`)
+    get<RiderDetail>(CRM_ENDPOINTS.RIDER_DETAILS(id ?? ''))
       .then((res) => {
         if (res) setRider(res);
       })
@@ -57,7 +59,7 @@ export function RiderDetails() {
 
   const handleUnassign = async (customerId: string) => {
     try {
-      await del(`/api/admin/riders/${rider.id}/customers/${customerId}`);
+      await del(API_ENDPOINTS.RIDERS.UNASSIGN_CUSTOMER(rider.id, customerId));
     } catch {
       // optimistic
     }

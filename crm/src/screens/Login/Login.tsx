@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Milk, Lock, Mail } from 'lucide-react';
 import { post } from '../../utils/apihandler';
+import { CRM_ENDPOINTS } from '../../constants/api';
 import { ADMIN_USER_KEY, TOKEN_KEY } from '../../utils/constants';
 
 interface LoginResponse {
@@ -28,7 +29,7 @@ export function Login() {
 
     setLoading(true);
     try {
-      const res = await post<LoginResponse>('/api/admin/auth/login', {
+      const res = await post<LoginResponse>(CRM_ENDPOINTS.AUTH_LOGIN, {
         email: email.trim(),
         password,
       });

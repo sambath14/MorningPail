@@ -5,6 +5,7 @@ import { AdminLayout } from '../../common/Sidebar';
 import { Table, type Column } from '../../common/Table';
 import { StatusBadge } from '../../common/StatusBadge';
 import { get } from '../../utils/apihandler';
+import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatIST } from '../../utils/formatDate';
 
 interface ComplaintItem {
@@ -42,7 +43,7 @@ export function Support() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    get<ComplaintItem[]>('/api/admin/support', { params: { type: tab } })
+    get<ComplaintItem[]>(CRM_ENDPOINTS.SUPPORT, { params: { type: tab } })
       .then((res) => {
         if (Array.isArray(res)) setItems(res);
       })

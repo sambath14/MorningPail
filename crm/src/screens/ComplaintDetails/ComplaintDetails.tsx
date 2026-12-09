@@ -5,6 +5,7 @@ import { AdminLayout } from '../../common/Sidebar';
 import { StatusBadge } from '../../common/StatusBadge';
 import { Toast, type ToastState } from '../../common/Toast';
 import { get, post } from '../../utils/apihandler';
+import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatIST } from '../../utils/formatDate';
 
 interface ComplaintDetail {
@@ -40,7 +41,7 @@ export function ComplaintDetails() {
 
   useEffect(() => {
     if (!id) return;
-    get<ComplaintDetail>(`/api/admin/support/${id}`)
+    get<ComplaintDetail>(CRM_ENDPOINTS.SUPPORT_BY_ID(id ?? ''))
       .then((res) => {
         if (res) setComplaint(res);
       })
@@ -54,7 +55,7 @@ export function ComplaintDetails() {
     if (!message.trim()) return;
     setSaving(true);
     try {
-      await post(`/api/admin/support/${complaint.id}/resolve`, {
+      await post(CRM_ENDPOINTS.SUPPORT_RESOLVE(complaint.id), {
         message: message.trim(),
         refundAmount: refundAmount ? Number(refundAmount) : 0,
       });

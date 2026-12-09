@@ -8,7 +8,9 @@ import { CustomerDetails } from '../screens/CustomerDetails/CustomerDetails';
 import { Riders } from '../screens/Riders/Riders';
 import { RiderDetails } from '../screens/RiderDetails/RiderDetails';
 import { Products } from '../screens/Products/Products';
+import { ProductPage } from '../screens/ProductPage/ProductPage';
 import { Offers } from '../screens/Offers/Offers';
+import { OfferPage } from '../screens/OfferPage/OfferPage';
 import { Payments } from '../screens/Payments/Payments';
 import { Support } from '../screens/Support/Support';
 import { ComplaintDetails } from '../screens/ComplaintDetails/ComplaintDetails';
@@ -28,7 +30,12 @@ export function AppRouter() {
           <Route path="/riders" element={<Riders />} />
           <Route path="/riders/:id" element={<RiderDetails />} />
           <Route path="/products" element={<Products />} />
+          <Route path="/products/new" element={<ProductPage />} />
+          <Route path="/products/:id" element={<ProductPage />} />
+          <Route path="/products/:id/edit" element={<ProductPage />} />
           <Route path="/offers" element={<Offers />} />
+          <Route path="/offers/new" element={<OfferPage />} />
+          <Route path="/offers/:id/edit" element={<OfferPage />} />
           <Route path="/payments" element={<Payments />} />
           <Route path="/support" element={<Support />} />
           <Route path="/support/:id" element={<ComplaintDetails />} />

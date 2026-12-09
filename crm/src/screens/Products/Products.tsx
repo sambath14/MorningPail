@@ -1,244 +1,227 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Plus, Pencil } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Plus } from 'lucide-react';
 import { AdminLayout } from '../../common/Sidebar';
 import { Table, type Column } from '../../common/Table';
 import { StatusBadge } from '../../common/StatusBadge';
-import { Modal } from '../../common/Modal';
 import { Toast, type ToastState } from '../../common/Toast';
-import { get, post, put } from '../../utils/apihandler';
+import { get, patch } from '../../utils/apihandler';
+import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatCurrency } from '../../utils/formatDate';
 
 interface ProductItem {
-  id: string;
-  name: string;
-  unit: string;
-  price: number;
-  active: boolean;
-  allow_subscription: boolean;
-  allow_one_time: boolean;
+  id: number | string;
+  name?: string;
+  unit?: string;
+  pricePaise?: number;
+  price?: number;
+  active?: boolean;
+  allowOneTime?: boolean;
+  allow_one_time?: boolean;
+  allowSubscription?: boolean;
+  allow_subscription?: boolean;
+  subscriptionFrequencies?: string[];
+  subscriptionPlanDays?: number[];
 }
 
+const FREQ_LABELS: Record<string, string> = {
+  daily: 'Daily',
+  alternate: 'Alternate',
+  weekdays: 'Weekdays',
+};
+
+const DAY_LABELS: Record<number, string> = {
+  7: '1w',
+  14: '2w',
+  28: '4w',
+  30: '30d',
+};
+
 const MOCK_PRODUCTS: ProductItem[] = [
-  { id: 'p-1', name: 'A2 Cow Milk', unit: '500 ml', price: 55, active: true, allow_subscription: true, allow_one_time: true },
-  { id: 'p-2', name: 'Buffalo Milk', unit: '500 ml', price: 48, active: true, allow_subscription: true, allow_one_time: true },
-  { id: 'p-3', name: 'Fresh Curd', unit: '400 g', price: 40, active: true, allow_subscription: true, allow_one_time: false },
+  {
+    id: 'p-1',
+    name: 'Cow Milk',
+    unit: '500 ml',
+    pricePaise: 6000,
+    active: true,
+    allowOneTime: true,
+    allowSubscription: true,
+    subscriptionFrequencies: ['daily', 'alternate'],
+    subscriptionPlanDays: [7, 14, 28],
+  },
+  {
+    id: 'p-2',
+    name: 'Paneer',
+    unit: '200 g',
+    pricePaise: 9000,
+    active: true,
+    allowOneTime: true,
+    allowSubscription: false,
+    subscriptionFrequencies: [],
+    subscriptionPlanDays: [],
+  },
 ];
 
+function summarizePlans(p: ProductItem): string {
+  const allowSub = p.allowSubscription ?? p.allow_subscription ?? false;
+  if (!allowSub) return '—';
+  const freqs = (p.subscriptionFrequencies ?? []).map((f) => FREQ_LABELS[f] ?? f);
+  const days = (p.subscriptionPlanDays ?? []).map((d) => DAY_LABELS[d] ?? `${d}d`);
+  if (freqs.length === 0 && days.length === 0) return '—';
+  return `${freqs.join(', ')} | ${days.join(', ')}`;
+}
+
 export function Products() {
+  const navigate = useNavigate();
   const [products, setProducts] = useState<ProductItem[]>(MOCK_PRODUCTS);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [unit, setUnit] = useState('');
-  const [price, setPrice] = useState('');
-  const [active, setActive] = useState(true);
-  const [allowSub, setAllowSub] = useState(true);
-  const [allowOneTime, setAllowOneTime] = useState(true);
-
   useEffect(() => {
-    get<ProductItem[]>('/api/admin/products')
+    let mounted = true;
+    get<ProductItem[] | { items?: ProductItem[] }>(CRM_ENDPOINTS.PRODUCTS)
       .then((res) => {
-        if (Array.isArray(res)) setProducts(res);
+        if (!mounted) return;
+        const list = Array.isArray(res) ? res : res?.items;
+        if (Array.isArray(list)) {
+          setProducts(list);
+        }
       })
       .catch(() => {
-        // fallback to mock
+        if (mounted) setError('');
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  const openAdd = () => {
-    setEditingId(null);
-    setName('');
-    setUnit('');
-    setPrice('');
-    setActive(true);
-    setAllowSub(true);
-    setAllowOneTime(true);
-    setModalOpen(true);
-  };
-
-  const openEdit = (p: ProductItem) => {
-    setEditingId(p.id);
-    setName(p.name);
-    setUnit(p.unit);
-    setPrice(String(p.price));
-    setActive(p.active);
-    setAllowSub(p.allow_subscription);
-    setAllowOneTime(p.allow_one_time);
-    setModalOpen(true);
-  };
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    const payload = {
-      name: name.trim(),
-      unit: unit.trim(),
-      price: Number(price),
-      active,
-      allow_subscription: allowSub,
-      allow_one_time: allowOneTime,
-    };
-
-    if (editingId) {
-      try {
-        await put(`/api/admin/products/${editingId}`, payload);
-      } catch {
-        // optimistic
-      }
+  const handleToggleActive = async (p: ProductItem) => {
+    const nextActive = !(p.active ?? true);
+    try {
+      await patch(CRM_ENDPOINTS.PRODUCT_BY_ID(String(p.id)), { active: nextActive });
       setProducts((prev) =>
-        prev.map((p) => (p.id === editingId ? { ...p, ...payload } : p)),
+        prev.map((item) => (item.id === p.id ? { ...item, active: nextActive } : item)),
       );
-      setToast({ message: 'Product updated.', type: 'success' });
-    } else {
-      try {
-        await post('/api/admin/products', payload);
-      } catch {
-        // optimistic
-      }
-      setProducts((prev) => [{ id: `p-${Date.now()}`, ...payload }, ...prev]);
-      setToast({ message: 'Product added.', type: 'success' });
+      setToast({
+        message: `${p.name ?? 'Product'} marked ${nextActive ? 'active' : 'inactive'}.`,
+        type: 'success',
+      });
+    } catch {
+      setToast({ message: 'Failed to update product status.', type: 'error' });
     }
-    setModalOpen(false);
   };
 
   const columns: Column<ProductItem>[] = [
-    { key: 'name', header: 'Product Name', render: (r) => <span className="font-medium text-ink">{r.name}</span> },
-    { key: 'unit', header: 'Unit', render: (r) => <span className="text-ink-muted">{r.unit}</span> },
-    { key: 'price', header: 'Price', align: 'right', render: (r) => <span className="font-semibold tabular-nums">{formatCurrency(r.price)}</span> },
     {
-      key: 'flags',
-      header: 'Order Types',
-      render: (r) => (
-        <div className="flex gap-1.5">
-          {r.allow_subscription && <StatusBadge label="Subscription" variant="info" />}
-          {r.allow_one_time && <StatusBadge label="One-Time" variant="neutral" />}
-        </div>
-      ),
+      key: 'name',
+      header: 'Product',
+      render: (r) => <span className="font-medium text-ink">{r.name ?? 'Unnamed'}</span>,
     },
     {
-      key: 'status',
-      header: 'Status',
-      render: (r) => (
-        <StatusBadge label={r.active ? 'Active' : 'Inactive'} variant={r.active ? 'success' : 'error'} />
-      ),
+      key: 'unit',
+      header: 'Unit',
+      render: (r) => <span className="text-ink-muted">{r.unit ?? '—'}</span>,
     },
     {
-      key: 'action',
-      header: 'Action',
+      key: 'price',
+      header: 'Price',
       align: 'right',
+      render: (r) => {
+        const rs =
+          typeof r.pricePaise === 'number' ? r.pricePaise / 100 : (r.price ?? 0);
+        return <span className="font-semibold tabular-nums">{formatCurrency(rs)}</span>;
+      },
+    },
+    {
+      key: 'oneTime',
+      header: 'One-time',
+      render: (r) => {
+        const enabled = r.allowOneTime ?? r.allow_one_time ?? false;
+        return enabled ? (
+          <StatusBadge label="One-time" variant="neutral" />
+        ) : (
+          <span className="text-xs text-ink-muted">—</span>
+        );
+      },
+    },
+    {
+      key: 'subscription',
+      header: 'Subscription',
+      render: (r) => {
+        const enabled = r.allowSubscription ?? r.allow_subscription ?? false;
+        return enabled ? (
+          <StatusBadge label="Subscription" variant="info" />
+        ) : (
+          <span className="text-xs text-ink-muted">—</span>
+        );
+      },
+    },
+    {
+      key: 'plans',
+      header: 'Plans Summary',
       render: (r) => (
-        <button
-          type="button"
-          onClick={() => openEdit(r)}
-          className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface-low"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-          Edit
-        </button>
+        <span className="text-xs text-ink-muted">{summarizePlans(r)}</span>
       ),
+    },
+    {
+      key: 'active',
+      header: 'Active',
+      align: 'right',
+      render: (r) => {
+        const isActive = r.active ?? true;
+        return (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleToggleActive(r);
+            }}
+            className="inline-flex items-center"
+          >
+            <StatusBadge
+              label={isActive ? 'Active' : 'Inactive'}
+              variant={isActive ? 'success' : 'error'}
+            />
+          </button>
+        );
+      },
     },
   ];
 
   return (
     <AdminLayout
       title="Products"
-      subtitle="Manage dairy catalog, pricing, and subscription eligibility"
+      subtitle="Manage dairy catalog, pricing, and subscription plans"
       actions={
         <button
           type="button"
-          onClick={openAdd}
+          onClick={() => navigate('/products/new')}
           className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white hover:bg-fresh-blue"
         >
           <Plus className="h-4 w-4" />
-          Add Product
+          Add product
         </button>
       }
     >
-      <Table columns={columns} data={products} rowKey={(r) => r.id} loading={loading} />
+      {error && (
+        <div className="mb-4 rounded-lg border border-error/20 bg-error-container p-3 text-xs text-on-error-container">
+          {error}
+        </div>
+      )}
 
-      <Modal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        title={editingId ? 'Edit Product' : 'Add Product'}
-      >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-ink">Product Name</label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              className="mt-1 w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-fresh-blue focus:outline-none"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-ink">Unit</label>
-              <input
-                type="text"
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-                placeholder="500 ml"
-                required
-                className="mt-1 w-full rounded-lg border border-border px-3 py-2 text-sm focus:border-fresh-blue focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-ink">Price (₹)</label>
-              <input
-                type="number"
-                min="1"
-                step="0.01"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                required
-                className="mt-1 w-full rounded-lg border border-border px-3 py-2 text-sm tabular-nums focus:border-fresh-blue focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2 rounded-lg border border-border bg-surface-low p-3">
-            <label className="flex items-center gap-2 text-sm text-ink">
-              <input
-                type="checkbox"
-                checked={active}
-                onChange={(e) => setActive(e.target.checked)}
-                className="h-4 w-4 rounded border-border text-fresh-blue"
-              />
-              Active (visible to customers)
-            </label>
-            <label className="flex items-center gap-2 text-sm text-ink">
-              <input
-                type="checkbox"
-                checked={allowSub}
-                onChange={(e) => setAllowSub(e.target.checked)}
-                className="h-4 w-4 rounded border-border text-fresh-blue"
-              />
-              Subscribable (allow_subscription)
-            </label>
-            <label className="flex items-center gap-2 text-sm text-ink">
-              <input
-                type="checkbox"
-                checked={allowOneTime}
-                onChange={(e) => setAllowOneTime(e.target.checked)}
-                className="h-4 w-4 rounded border-border text-fresh-blue"
-              />
-              One-Time Order (allow_one_time)
-            </label>
-          </div>
-
-          <button
-            type="submit"
-            className="w-full rounded-lg bg-primary py-2 text-sm font-semibold text-white hover:bg-fresh-blue"
-          >
-            {editingId ? 'Save Changes' : 'Create Product'}
-          </button>
-        </form>
-      </Modal>
+      <Table
+        columns={columns}
+        data={products}
+        rowKey={(r) => String(r.id)}
+        loading={loading}
+        emptyTitle="No products yet"
+        emptyDescription="Create your first dairy product to start taking orders."
+        onRowClick={(r) => navigate(`/products/${r.id}`)}
+      />
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </AdminLayout>

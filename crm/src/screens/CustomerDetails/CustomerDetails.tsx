@@ -6,7 +6,8 @@ import { StatusBadge } from '../../common/StatusBadge';
 import { Modal } from '../../common/Modal';
 import { Toast, type ToastState } from '../../common/Toast';
 import { Table, type Column } from '../../common/Table';
-import { get, post, put } from '../../utils/apihandler';
+import { get, post, patch } from '../../utils/apihandler';
+import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatCurrency, formatIST } from '../../utils/formatDate';
 
 interface LedgerEntry {
@@ -88,7 +89,7 @@ export function CustomerDetails() {
 
   useEffect(() => {
     if (!id) return;
-    get<CustomerDetail>(`/api/admin/customers/${id}`)
+    get<CustomerDetail>(CRM_ENDPOINTS.CUSTOMER_DETAILS(id ?? ''))
       .then((res) => {
         if (res) setCustomer(res);
       })
@@ -103,8 +104,8 @@ export function CustomerDetails() {
     if (!amt || amt <= 0 || !walletReason.trim() || !walletModal) return;
 
     try {
-      await post(`/api/admin/customers/${customer.id}/wallet`, {
-        type: walletModal,
+      await post(CRM_ENDPOINTS.CUSTOMER_WALLET(customer.id), {
+        type: walletModal.toLowerCase(),
         amount: amt,
         reason: walletReason.trim(),
       });
@@ -145,7 +146,7 @@ export function CustomerDetails() {
     const lng = !Number.isNaN(parts[1]) ? parts[1] : customer.lng;
 
     try {
-      await put(`/api/admin/customers/${customer.id}/location`, {
+      await patch(CRM_ENDPOINTS.CUSTOMER_LOCATION(customer.id), {
         address: addressInput,
         lat,
         lng,
@@ -163,7 +164,7 @@ export function CustomerDetails() {
     e.preventDefault();
     if (!selectedRider) return;
     try {
-      await put(`/api/admin/customers/${customer.id}/rider`, { riderName: selectedRider });
+      await patch(CRM_ENDPOINTS.CUSTOMER_RIDER(customer.id), { riderId: selectedRider || null });
     } catch {
       // optimistic
     }
@@ -303,7 +304,7 @@ export function CustomerDetails() {
       <section className="mt-6 rounded-xl border border-border bg-surface p-5">
         <h2 className="mb-3 text-sm font-semibold text-ink">Active Subscriptions</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {customer.subscriptions.map((sub) => (
+          {(customer?.subscriptions ?? []).map((sub) => (
             <div
               key={sub.id}
               className="flex items-center justify-between rounded-lg border border-border bg-surface-low p-3.5"

@@ -15,6 +15,7 @@ interface TableProps<T> {
   loading?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
+  onRowClick?: (row: T) => void;
 }
 
 export function Table<T>({
@@ -24,6 +25,7 @@ export function Table<T>({
   loading = false,
   emptyTitle,
   emptyDescription,
+  onRowClick,
 }: TableProps<T>) {
   if (loading) {
     return (
@@ -33,7 +35,8 @@ export function Table<T>({
     );
   }
 
-  if (data.length === 0) {
+  const rows = data ?? [];
+  if (rows.length === 0) {
     return <EmptyState title={emptyTitle} description={emptyDescription} />;
   }
 
@@ -59,8 +62,12 @@ export function Table<T>({
           </tr>
         </thead>
         <tbody className="divide-y divide-border bg-surface">
-          {data.map((row) => (
-            <tr key={rowKey(row)} className="transition hover:bg-surface-low/60">
+          {rows.map((row) => (
+            <tr
+              key={rowKey(row)}
+              onClick={onRowClick ? () => onRowClick(row) : undefined}
+              className={`transition hover:bg-surface-low/60 ${onRowClick ? 'cursor-pointer' : ''}`}
+            >
               {columns.map((col) => (
                 <td
                   key={col.key}

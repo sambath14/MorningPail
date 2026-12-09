@@ -7,6 +7,7 @@ import { StatusBadge } from '../../common/StatusBadge';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePagination } from '../../hooks/usePagination';
 import { get } from '../../utils/apihandler';
+import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatCurrency, formatIST } from '../../utils/formatDate';
 
 interface PaymentRow {
@@ -51,13 +52,13 @@ export function Payments() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    get<{ items: PaymentRow[]; total: number }>('/api/admin/payments', {
+    get<{ items: PaymentRow[]; total: number }>(CRM_ENDPOINTS.PAYMENTS, {
       params: { search: debouncedSearch, status, page, limit },
     })
       .then((res) => {
         if (active && res?.items) {
           setRows(res.items);
-          setTotal(res.total ?? res.items.length);
+          setTotal(res?.total ?? res?.items?.length ?? 0);
         }
       })
       .catch(() => {
