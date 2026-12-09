@@ -303,66 +303,21 @@ describe('Profile and notifications regression coverage', () => {
     },
   );
 
-  it('alerts on mark-as-read failure and on a missing notification ID', async () => {
+  it('renders notifications as a read-only list without mark-as-read actions', async () => {
     jest.spyOn(ApiClient, 'get').mockResolvedValue({
       notifications: [
-        { id: 'notice-1', title: 'Unread' },
-        { title: 'No ID' },
+        { id: 'notice-1', title: 'Delivered', body: 'Milk arrived', read: false },
+        { title: 'No ID', body: 'Reminder' },
       ],
     });
-    jest.spyOn(ApiClient, 'post').mockRejectedValue({
-      response: { status: 500, data: { message: 'Could not mark read' } },
-    });
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     const tree = await renderScreen(<Notifications />);
-    const buttons = tree.root.findAllByType(TouchableOpacity);
-    const markReadButtons = buttons.filter(button =>
-      button.findAllByType(Text).some(text =>
-        String(text.props.children ?? '').includes('Mark as read'),
-      ),
-    );
+    const text = getAllText(tree);
 
-    await act(async () => {
-      await markReadButtons[0]?.props.onPress();
-    });
-    expect(alert).toHaveBeenCalledWith(
-      'Unable to mark notification',
-      'Could not mark read',
-    );
-
-    await act(async () => {
-      await markReadButtons[1]?.props.onPress();
-    });
-    expect(alert).toHaveBeenCalledWith(
-      'Unable to mark notification',
-      'Notification ID is missing.',
-    );
-    await act(async () => tree.unmount());
-  });
-
-  it('alerts when mark-all-read fails', async () => {
-    jest.spyOn(ApiClient, 'get').mockResolvedValue({
-      notifications: [{ id: 'notice-1', title: 'Unread', read: false }],
-    });
-    jest.spyOn(ApiClient, 'post').mockRejectedValue({
-      response: { status: 400, data: { message: 'Could not mark all read' } },
-    });
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
-    const tree = await renderScreen(<Notifications />);
-    const markAllButton = findButton(tree, 'Mark all read');
-
-    await act(async () => {
-      await markAllButton?.props.onPress();
-    });
-
-    expect(ApiClient.post).toHaveBeenCalledWith(
-      ENDPOINTS.CUSTOMER_NOTIFICATIONS_READ,
-      {},
-    );
-    expect(alert).toHaveBeenCalledWith(
-      'Unable to mark notifications',
-      'Could not mark all read',
-    );
+    expect(text).toContain('Delivered');
+    expect(text).toContain('Milk arrived');
+    expect(text).toContain('No ID');
+    expect(text).not.toContain('Mark as read');
+    expect(text).not.toContain('Mark all read');
     await act(async () => tree.unmount());
   });
 });

@@ -5,6 +5,7 @@ import { query, withTransaction } from '../config/db';
 import { AppError } from '../utils/errorResponse';
 import { addDaysIST } from '../utils/istTime';
 import { applyWalletEntry } from './wallet.service';
+import { notifyCustomer } from './customer-notification.service';
 import { evaluateOffer, listActiveOffers } from './offer.service';
 import {
   countScheduledDeliveries,
@@ -245,7 +246,21 @@ export async function createCheckoutOrder(
       : _internal.effectiveFrom;
 
   let razorpayOrderId = `order_mock_${crypto.randomUUID().slice(0, 12)}`;
-  if (razorpay && !env.razorpayKeyId.includes('placeholder')) {
+  const hasRealRazorpay =
+    Boolean(env.razorpayKeyId && env.razorpayKeySecret) &&
+    !env.razorpayKeyId.includes('placeholder') &&
+    !env.razorpayKeySecret.includes('placeholder');
+
+  if (env.nodeEnv === 'production' && !hasRealRazorpay) {
+    throw new AppError(
+      'Razorpay credentials are not configured',
+      503,
+      undefined,
+      'RAZORPAY_NOT_CONFIGURED'
+    );
+  }
+
+  if (razorpay && hasRealRazorpay) {
     const rzpOrder = await razorpay.orders.create({
       amount: publicPreview.payablePaise,
       currency: 'INR',
@@ -282,7 +297,7 @@ export async function createCheckoutOrder(
 }
 
 export async function settlePayment(razorpayOrderId: string, razorpayPaymentId: string) {
-  return withTransaction(async (client) => {
+  const settlement = await withTransaction(async (client) => {
     const txRes = await client.query<{
       id: string;
       customer_id: string;
@@ -326,7 +341,12 @@ export async function settlePayment(razorpayOrderId: string, razorpayPaymentId: 
     const walletCreditPaise = meta.walletCreditPaise ?? 0;
 
     if (tx.status === 'paid') {
-      return { status: 'paid' as const, walletCreditPaise, alreadyProcessed: true };
+      return {
+        status: 'paid' as const,
+        walletCreditPaise,
+        alreadyProcessed: true,
+        customerId: tx.customer_id,
+      };
     }
 
     await client.query(
@@ -423,8 +443,36 @@ export async function settlePayment(razorpayOrderId: string, razorpayPaymentId: 
       );
     }
 
-    return { status: 'paid' as const, walletCreditPaise, alreadyProcessed: false };
+    return {
+      status: 'paid' as const,
+      walletCreditPaise,
+      alreadyProcessed: false,
+      customerId: tx.customer_id,
+    };
   });
+
+  if (!settlement.alreadyProcessed) {
+    try {
+      await notifyCustomer(settlement.customerId, {
+        title: 'Payment Successful',
+        body: 'Your payment was successful. Your wallet has been updated.',
+        type: 'payment',
+        data: {
+          type: 'PAYMENT_SUCCESS',
+          orderId: razorpayOrderId,
+          paymentId: razorpayPaymentId,
+        },
+      });
+    } catch (error) {
+      console.error('Failed to send payment success notification.', error);
+    }
+  }
+
+  return {
+    status: settlement.status,
+    walletCreditPaise: settlement.walletCreditPaise,
+    alreadyProcessed: settlement.alreadyProcessed,
+  };
 }
 
 export async function verifyAndSettle(
@@ -432,6 +480,14 @@ export async function verifyAndSettle(
   razorpayPaymentId: string,
   razorpaySignature: string
 ) {
+  if (!env.razorpayKeySecret) {
+    throw new AppError(
+      'Razorpay key secret is not configured',
+      503,
+      undefined,
+      'RAZORPAY_NOT_CONFIGURED'
+    );
+  }
   const valid = verifyHmacSignature(
     `${razorpayOrderId}|${razorpayPaymentId}`,
     razorpaySignature,
@@ -442,6 +498,74 @@ export async function verifyAndSettle(
   }
   const res = await settlePayment(razorpayOrderId, razorpayPaymentId);
   return { status: res.status, walletCreditPaise: res.walletCreditPaise };
+}
+
+export async function markPaymentFailed(
+  razorpayOrderId: string,
+  razorpayPaymentId: string | null,
+  failureReason: string | null,
+  failureCode: string | null,
+  eventId?: string | null
+) {
+  const failure = await withTransaction(async (client) => {
+    const txRes = await client.query<{
+      id: string;
+      customer_id: string;
+      status: string;
+      metadata: Record<string, unknown>;
+    }>(
+      `SELECT id, customer_id, status, metadata FROM payment_transactions WHERE razorpay_order_id = $1 FOR UPDATE`,
+      [razorpayOrderId]
+    );
+    const tx = txRes.rows[0];
+    if (!tx) {
+      return { status: 'ignored' as const, alreadyProcessed: false, customerId: null };
+    }
+    if (tx.status === 'paid') {
+      return { status: 'paid' as const, alreadyProcessed: true, customerId: tx.customer_id };
+    }
+    if (tx.status === 'failed') {
+      return { status: 'failed' as const, alreadyProcessed: true, customerId: tx.customer_id };
+    }
+
+    const updatedMeta = {
+      ...(tx.metadata ?? {}),
+      failureReason: failureReason ?? 'Payment failed',
+      failureCode: failureCode ?? null,
+      failedAt: new Date().toISOString(),
+      ...(eventId ? { lastWebhookEventId: eventId } : {}),
+    };
+
+    await client.query(
+      `UPDATE payment_transactions
+       SET status = 'failed',
+           razorpay_payment_id = COALESCE(razorpay_payment_id, $1),
+           metadata = $2
+       WHERE id = $3`,
+      [razorpayPaymentId, JSON.stringify(updatedMeta), tx.id]
+    );
+
+    return { status: 'failed' as const, alreadyProcessed: false, customerId: tx.customer_id };
+  });
+
+  if (!failure.alreadyProcessed && failure.customerId) {
+    try {
+      await notifyCustomer(failure.customerId, {
+        title: 'Payment Failed',
+        body: 'Your payment could not be completed. Please try again or choose another payment method.',
+        type: 'payment',
+        data: {
+          type: 'PAYMENT_FAILED',
+          orderId: razorpayOrderId,
+          ...(razorpayPaymentId ? { paymentId: razorpayPaymentId } : {}),
+        },
+      });
+    } catch (error) {
+      console.error('Failed to send payment failure notification.', error);
+    }
+  }
+
+  return { status: failure.status, alreadyProcessed: failure.alreadyProcessed };
 }
 
 export async function getCheckoutStatus(customerId: string, paymentId: string) {

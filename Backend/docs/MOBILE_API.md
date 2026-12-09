@@ -66,7 +66,8 @@
 ```
 - **Errors**: `400 VALIDATION_ERROR`, `401 UNAUTHORIZED` (bad OTP), `404 NOT_FOUND` (unregistered rider).
 
-- **Push data** values are strings. Supported notification `type` values are `LOGIN`, `DELIVERY_COMPLETED` (includes `deliveryId` and optional `orderId`), and `LOW_WALLET_BALANCE`.
+- **Push data** values are strings. Supported notification `type` values are `LOGIN`, `DELIVERY_COMPLETED` (includes `deliveryId` and optional `orderId`), `PAYMENT_SUCCESS` / `PAYMENT_FAILED` (includes `orderId` and an optional `paymentId`), and `LOW_WALLET_BALANCE`. Payment notifications are sent after the payment state commits and only on its first transition.
+- The FCM registration token must come from the same Firebase project configured by the backend service account. FCM includes a `notification` payload for background delivery; while the app is in the foreground, the mobile app must handle the FCM foreground callback and display the notification itself.
 
 ### 2a. `POST /api/auth/logout`
 - **Auth**: Any authenticated user.

@@ -1,17 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Alert,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { extractErrorMessage, get, post } from '../../../ApiClient/ApiClient';
+import { extractErrorMessage, get } from '../../../ApiClient/ApiClient';
 import { NotificationItem } from '../../../ApiClient/ApiTypes';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
-import CommonButton from '../../../Components/CommonButton/CommonButton';
 import EmptyState from '../../../Components/EmptyState/EmptyState';
 import ErrorState from '../../../Components/ErrorState/ErrorState';
 import Header from '../../../Components/Header/Header';
@@ -27,7 +19,6 @@ interface NormalizedNotification extends NotificationItem {
   readAt: string | null;
   createdAt: string;
   isRead: boolean;
-  data?: unknown;
 }
 
 type ApiRecord = Record<string, unknown>;
@@ -60,11 +51,12 @@ const normalizeNotification = (value: unknown): NormalizedNotification => {
     readAt,
     createdAt: asText(item.createdAt ?? item.created_at),
     isRead,
-    data: isRecord(item.data) ? item.data : undefined,
   };
 };
 
-const normalizeNotifications = (response: unknown): NormalizedNotification[] => {
+const normalizeNotifications = (
+  response: unknown,
+): NormalizedNotification[] => {
   let value = response;
   for (let depth = 0; depth < 6; depth += 1) {
     if (Array.isArray(value)) {
@@ -97,8 +89,6 @@ const Notifications: React.FC = () => {
   const [items, setItems] = useState<NormalizedNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [markingIds, setMarkingIds] = useState<string[]>([]);
-  const [markingAll, setMarkingAll] = useState(false);
   const isMountedRef = useRef(true);
 
   const loadNotifications = useCallback(async () => {
@@ -130,46 +120,6 @@ const Notifications: React.FC = () => {
     };
   }, [loadNotifications]);
 
-  const markAsRead = async (id?: string) => {
-    if (!id) {
-      Alert.alert('Unable to mark notification', 'Notification ID is missing.');
-      return;
-    }
-    setMarkingIds(current => [...current, id]);
-    try {
-      await post(ENDPOINTS.CUSTOMER_NOTIFICATIONS_READ, { ids: [id] });
-      setItems(current =>
-        current.map(item =>
-          item.id === id
-            ? { ...item, isRead: true, readAt: new Date().toISOString() }
-            : item,
-        ),
-      );
-    } catch (err) {
-      Alert.alert('Unable to mark notification', extractErrorMessage(err));
-    } finally {
-      setMarkingIds(current => current.filter(itemId => itemId !== id));
-    }
-  };
-
-  const markAllAsRead = async () => {
-    if (!items.some(item => !item.isRead)) {
-      return;
-    }
-    setMarkingAll(true);
-    try {
-      await post(ENDPOINTS.CUSTOMER_NOTIFICATIONS_READ, {});
-      const readAt = new Date().toISOString();
-      setItems(current =>
-        current.map(item => ({ ...item, isRead: true, readAt })),
-      );
-    } catch (err) {
-      Alert.alert('Unable to mark notifications', extractErrorMessage(err));
-    } finally {
-      setMarkingAll(false);
-    }
-  };
-
   if (loading) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
@@ -181,24 +131,7 @@ const Notifications: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <Header
-        title="Notifications"
-        showBack
-        rightElement={
-          items.some(item => !item.isRead) ? (
-            <TouchableOpacity
-              onPress={markAllAsRead}
-              disabled={markingAll}
-              accessibilityRole="button"
-              accessibilityLabel="Mark all notifications as read"
-            >
-              <Text style={styles.markAll}>
-                {markingAll ? 'Saving...' : 'Mark all read'}
-              </Text>
-            </TouchableOpacity>
-          ) : null
-        }
-      />
+      <Header title="Notifications" showBack />
 
       {error ? (
         <ErrorState message={error} onRetry={loadNotifications} />
@@ -219,16 +152,6 @@ const Notifications: React.FC = () => {
                 <Text style={styles.time}>
                   {formatTimestamp(item.createdAt)}
                 </Text>
-                {!item.isRead ? (
-                  <CommonButton
-                    title="Mark as read"
-                    onPress={() => markAsRead(item.id)}
-                    loading={markingIds.includes(item.id)}
-                    disabled={markingIds.includes(item.id)}
-                    style={styles.markButton}
-                    variant="outline"
-                  />
-                ) : null}
               </View>
             ))
           )}
@@ -241,12 +164,6 @@ const Notifications: React.FC = () => {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: LightTheme.background },
   content: { padding: HS(16), paddingBottom: VS(32) },
-  markAll: {
-    paddingHorizontal: HS(8),
-    fontFamily: Fonts.semiBold,
-    fontSize: MS(12),
-    color: LightTheme.primary,
-  },
   card: {
     backgroundColor: LightTheme.surface,
     borderRadius: MS(12),
@@ -278,7 +195,6 @@ const styles = StyleSheet.create({
     fontSize: MS(11),
     color: LightTheme.outline,
   },
-  markButton: { marginTop: VS(10), alignSelf: 'flex-start' },
 });
 
 export default Notifications;

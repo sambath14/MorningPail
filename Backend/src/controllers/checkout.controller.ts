@@ -19,7 +19,9 @@ export const createOrder = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const verifyPayment = asyncHandler(async (req: Request, res: Response) => {
-  const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body;
+  const razorpayOrderId = req.body.razorpayOrderId ?? req.body.razorpay_order_id;
+  const razorpayPaymentId = req.body.razorpayPaymentId ?? req.body.razorpay_payment_id;
+  const razorpaySignature = req.body.razorpaySignature ?? req.body.razorpay_signature;
   const result = await checkoutService.verifyAndSettle(
     razorpayOrderId,
     razorpayPaymentId,
@@ -37,6 +39,14 @@ export const getCheckoutStatus = asyncHandler(async (req: Request, res: Response
 });
 
 export const razorpayWebhook = asyncHandler(async (req: Request, res: Response) => {
+  if (!env.razorpayWebhookSecret) {
+    throw new AppError(
+      'Razorpay webhook secret is not configured',
+      503,
+      undefined,
+      'RAZORPAY_NOT_CONFIGURED'
+    );
+  }
   const signature = req.headers['x-razorpay-signature'] as string | undefined;
   if (!signature || !Buffer.isBuffer(req.body)) {
     throw new AppError('Missing webhook signature or raw body', 400);
@@ -51,14 +61,30 @@ export const razorpayWebhook = asyncHandler(async (req: Request, res: Response) 
   }
 
   const event = JSON.parse(req.body.toString('utf8'));
-  if (event.event === 'payment.captured') {
+  const eventId = (req.headers['x-razorpay-event-id'] as string | undefined) ?? null;
+
+  if (event.event === 'payment.captured' || event.event === 'order.paid') {
     const payment = event.payload?.payment?.entity;
-    if (payment?.order_id && payment?.id) {
-      await checkoutService.settlePayment(payment.order_id, payment.id);
+    const order = event.payload?.order?.entity;
+    const orderId = payment?.order_id ?? order?.id;
+    const paymentId = payment?.id;
+    if (orderId && paymentId) {
+      await checkoutService.settlePayment(orderId, paymentId);
+    }
+  } else if (event.event === 'payment.failed') {
+    const payment = event.payload?.payment?.entity;
+    if (payment?.order_id) {
+      await checkoutService.markPaymentFailed(
+        payment.order_id,
+        payment.id ?? null,
+        payment.error_description ?? payment.error_reason ?? 'Payment failed',
+        payment.error_code ?? null,
+        eventId
+      );
     }
   }
 
-  sendSuccess(res, { received: true }, 'Webhook processed');
+  sendSuccess(res, { received: true, event: event.event ?? null }, 'Webhook processed');
 });
 
 export const getOffers = asyncHandler(async (_req: Request, res: Response) => {

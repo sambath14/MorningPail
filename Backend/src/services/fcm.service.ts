@@ -11,6 +11,13 @@ type FirebaseServiceAccount = {
 let messagingClient: Messaging | null = null;
 let warnedMissingCredentials = false;
 
+function getErrorCode(error: unknown) {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    return String(error.code);
+  }
+  return error instanceof Error ? error.name : 'unknown';
+}
+
 function getMessagingClient(): Messaging | null {
   if (messagingClient) return messagingClient;
 
@@ -43,7 +50,10 @@ function getMessagingClient(): Messaging | null {
     messagingClient = getMessaging();
     return messagingClient;
   } catch (error) {
-    console.error('FCM is disabled: FIREBASE_SERVICE_ACCOUNT could not be initialized.', error);
+    console.error(
+      'FCM is disabled: FIREBASE_SERVICE_ACCOUNT could not be initialized.',
+      getErrorCode(error)
+    );
     return null;
   }
 }
@@ -80,9 +90,15 @@ export async function sendCustomerPush(
     `SELECT token FROM customer_fcm_tokens WHERE customer_id = $1 AND active = true`,
     [customerId]
   );
-  if (!messaging || tokenRes.rows.length === 0) return { sent: 0 };
+  if (!messaging) return { sent: 0 };
+  if (tokenRes.rows.length === 0) {
+    console.info('FCM delivery skipped: customer has no active device tokens.');
+    return { sent: 0 };
+  }
 
   let sent = 0;
+  let failed = 0;
+  let invalidated = 0;
   for (let offset = 0; offset < tokenRes.rows.length; offset += 500) {
     const tokens = tokenRes.rows.slice(offset, offset + 500).map((row) => row.token);
     try {
@@ -92,6 +108,7 @@ export async function sendCustomerPush(
         data,
       });
       sent += result.successCount;
+      failed += result.failureCount;
 
       for (let index = 0; index < result.responses.length; index += 1) {
         const code = result.responses[index].error?.code;
@@ -105,17 +122,22 @@ export async function sendCustomerPush(
                WHERE token = $1 AND active = true`,
               [tokens[index]]
             );
+            invalidated += 1;
           } catch (error) {
-            console.error('Failed to deactivate an invalid FCM token.', error);
+            console.error('Failed to deactivate an invalid FCM token.', getErrorCode(error));
           }
         } else if (result.responses[index].error) {
-          console.error('FCM delivery failed for a customer token.', result.responses[index].error);
+          console.error('FCM delivery failed for a customer token.', code ?? 'unknown');
         }
       }
     } catch (error) {
-      console.error('FCM multicast delivery failed.', error);
+      failed += tokens.length;
+      console.error('FCM multicast delivery failed.', getErrorCode(error));
     }
   }
 
+  console.info(
+    `FCM delivery completed: ${sent} sent, ${failed} failed, ${invalidated} invalid tokens deactivated.`
+  );
   return { sent };
 }

@@ -32,8 +32,23 @@ export const createOrderSchema = z.object({
   offerCode: z.string().min(2).optional(),
 });
 
-export const verifyPaymentSchema = z.object({
-  razorpayOrderId: z.string().min(1),
-  razorpayPaymentId: z.string().min(1),
-  razorpaySignature: z.string().min(1),
-});
+export const verifyPaymentSchema = z
+  .object({
+    razorpayOrderId: z.string().min(1).optional(),
+    razorpayPaymentId: z.string().min(1).optional(),
+    razorpaySignature: z.string().min(1).optional(),
+    razorpay_order_id: z.string().min(1).optional(),
+    razorpay_payment_id: z.string().min(1).optional(),
+    razorpay_signature: z.string().min(1).optional(),
+  })
+  .superRefine((d, ctx) => {
+    if (!(d.razorpayOrderId ?? d.razorpay_order_id)) {
+      ctx.addIssue({ code: 'custom', path: ['razorpayOrderId'], message: 'razorpayOrderId is required' });
+    }
+    if (!(d.razorpayPaymentId ?? d.razorpay_payment_id)) {
+      ctx.addIssue({ code: 'custom', path: ['razorpayPaymentId'], message: 'razorpayPaymentId is required' });
+    }
+    if (!(d.razorpaySignature ?? d.razorpay_signature)) {
+      ctx.addIssue({ code: 'custom', path: ['razorpaySignature'], message: 'razorpaySignature is required' });
+    }
+  });
