@@ -59,5 +59,7 @@ router.delete('/offers/:id', adminController.deleteOffer);
 router.get('/payments', adminController.listPayments);
 router.get('/settings', adminController.getSettings);
 router.put('/settings', validate(putSettingsSchema), adminController.putSettings);
+router.patch('/settings', validate(putSettingsSchema), adminController.putSettings);
+router.patch('/settings', validate(putSettingsSchema), adminController.putSettings);
 
 export default router;

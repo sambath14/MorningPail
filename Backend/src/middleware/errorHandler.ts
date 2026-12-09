@@ -30,12 +30,37 @@ export function errorHandler(
     });
   }
 
-  // Handle Postgres unique constraint violation
+  if (err instanceof SyntaxError && 'body' in err) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid JSON payload',
+    });
+  }
+
+  // Handle Postgres error codes cleanly instead of crashing with 500
   const pgErr = err as { code?: string; detail?: string };
+  if (pgErr.code === '22P02') {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid ID or input format',
+    });
+  }
+  if (pgErr.code === '23503') {
+    return res.status(404).json({
+      success: false,
+      message: 'Referenced record not found',
+    });
+  }
   if (pgErr.code === '23505') {
     return res.status(409).json({
       success: false,
       message: 'Duplicate record',
+    });
+  }
+  if (pgErr.code === '23514') {
+    return res.status(400).json({
+      success: false,
+      message: 'Input violates data constraint',
     });
   }
 

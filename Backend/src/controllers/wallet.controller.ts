@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../utils/asyncHandler';
 import { sendSuccess } from '../utils/successResponse';
+import { AppError } from '../utils/errorResponse';
+import { query } from '../config/db';
 import * as walletService from '../services/wallet.service';
 
 export const getMyWallet = asyncHandler(async (req: Request, res: Response) => {
@@ -21,6 +23,10 @@ export const getMyLedger = asyncHandler(async (req: Request, res: Response) => {
 
 export const adminAdjustWallet = asyncHandler(async (req: Request, res: Response) => {
   const { customerId, type, amount, reason, idempotencyKey } = req.body;
+  const custRes = await query(`SELECT id FROM users WHERE id = $1 AND role = 'customer'`, [customerId]);
+  if (custRes.rows.length === 0) {
+    throw new AppError('Customer not found', 404);
+  }
   const result = await walletService.applyWalletEntry({
     customerId,
     type,

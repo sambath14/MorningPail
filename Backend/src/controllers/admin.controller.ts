@@ -2,6 +2,8 @@ import crypto from 'crypto';
 import { Request, Response } from 'express';
 import { asyncHandler } from '../utils/asyncHandler';
 import { sendSuccess } from '../utils/successResponse';
+import { AppError } from '../utils/errorResponse';
+import { query } from '../config/db';
 import * as adminService from '../services/admin.service';
 import * as walletService from '../services/wallet.service';
 import * as productService from '../services/product.service';
@@ -36,11 +38,16 @@ export const getCustomerDetails = asyncHandler(async (req: Request, res: Respons
 
 export const adjustCustomerWallet = asyncHandler(async (req: Request, res: Response) => {
   const customerId = req.params.id as string;
-  const { type, amount, reason, idempotencyKey } = req.body;
+  const custRes = await query(`SELECT id FROM users WHERE id = $1 AND role = 'customer'`, [customerId]);
+  if (custRes.rows.length === 0) {
+    throw new AppError('Customer not found', 404);
+  }
+  const { type, amount, amountPaise, reason, idempotencyKey } = req.body;
+  const finalAmount = amount ?? amountPaise;
   const result = await walletService.applyWalletEntry({
     customerId,
     type,
-    amount,
+    amount: finalAmount,
     source: type === 'credit' ? 'admin_credit' : 'admin_debit',
     reason,
     idempotencyKey: idempotencyKey ?? `admin_${crypto.randomUUID()}`,
@@ -163,8 +170,8 @@ export const getSettings = asyncHandler(async (_req: Request, res: Response) => 
 
 export const putSettings = asyncHandler(async (req: Request, res: Response) => {
   const updated = await settingsService.updateSettings({
-    order_cutoff_ist: req.body.order_cutoff_ist ?? req.body.order_cutoff,
-    rider_lockout_ist: req.body.rider_lockout_ist ?? req.body.rider_lockout,
+    order_cutoff_ist: req.body.order_cutoff_ist ?? req.body.order_cutoff ?? req.body.orderCutoff,
+    rider_lockout_ist: req.body.rider_lockout_ist ?? req.body.rider_lockout ?? req.body.riderLockout,
   });
   sendSuccess(res, updated, 'Settings updated');
 });

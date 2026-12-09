@@ -14,6 +14,11 @@ import orderRoutes from './routes/order.routes';
 import checkoutRoutes from './routes/checkout.routes';
 import riderRoutes from './routes/rider.routes';
 import adminRoutes from './routes/admin.routes';
+import * as authController from './controllers/auth.controller';
+import { authenticate } from './middleware/auth';
+import { authorize } from './middleware/authorize';
+import { validate } from './middleware/validate';
+import { updateCustomerLocationSchema } from './validators/admin.validator';
 
 const app = express();
 
@@ -58,6 +63,7 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/customer/wallet', walletRoutes);
 app.use('/api/customer/subscriptions', subscriptionRoutes);
 app.use('/api/customer/orders', orderRoutes);
+app.patch('/api/customer/location', authenticate, authorize('customer'), validate(updateCustomerLocationSchema), authController.updateMyLocation);
 app.use('/api', checkoutRoutes);
 app.use('/api', riderRoutes);
 

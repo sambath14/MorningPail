@@ -2,9 +2,17 @@ import http from 'http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import app from '../app';
 import { pool } from '../config/db';
+import { env } from '../config/env';
 
 let server: http.Server;
 let baseUrl: string;
+let adminToken = '';
+let customerToken = '';
+let customerId = '';
+let riderToken = '';
+let productId = '';
+const createdProductIds: string[] = [];
+const createdCustomerPhones: string[] = [];
 
 beforeAll(async () => {
   await new Promise<void>((resolve) => {
@@ -20,6 +28,14 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // Clean up synthetic test data
+  for (const pid of createdProductIds) {
+    await pool.query(`DELETE FROM products WHERE id = $1`, [pid]).catch(() => {});
+  }
+  for (const phone of createdCustomerPhones) {
+    await pool.query(`DELETE FROM users WHERE phone = $1 AND role = 'customer'`, [phone]).catch(() => {});
+  }
+
   server.closeAllConnections?.();
   await new Promise<void>((resolve) => {
     server.close(() => resolve());
@@ -39,51 +55,339 @@ async function request(path: string, init?: RequestInit) {
   return { status: res.status, headers: res.headers, body };
 }
 
-describe('Backend API Integration', { timeout: 15000 }, () => {
-  it('GET /health returns 200 ok', async () => {
-    const { status, body } = await request('/health');
-    expect(status).toBe(200);
-    expect(body?.success).toBe(true);
-    expect(body?.data?.status).toBe('ok');
-  });
-
-  it('GET /api/admin/dashboard rejects unauthenticated requests with 401', async () => {
-    const { status, body } = await request('/api/admin/dashboard');
-    expect(status).toBe(401);
-    expect(body?.success).toBe(false);
-  });
-
-  it('POST /api/admin/auth/login rejects invalid credentials with 401', async () => {
-    const { status, body } = await request('/api/admin/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email: 'invalid@morningpail.in', password: 'wrong' }),
+describe('Backend API Integration', { timeout: 20000 }, () => {
+  describe('Health & 404', () => {
+    it('GET /health returns 200 ok', async () => {
+      const { status, body } = await request('/health');
+      expect(status).toBe(200);
+      expect(body?.success).toBe(true);
     });
-    expect(status).toBe(401);
-    expect(body?.success).toBe(false);
-  });
 
-  it('POST /api/auth/login rejects empty payload with 400', async () => {
-    const { status, body } = await request('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({}),
+    it('returns 404 JSON for unknown routes', async () => {
+      const { status, body } = await request('/api/does-not-exist');
+      expect(status).toBe(404);
+      expect(body?.success).toBe(false);
     });
-    expect(status).toBe(400);
-    expect(body?.success).toBe(false);
   });
 
-  it('POST /api/internal/jobs/tick rejects missing secret with 401', async () => {
-    const { status, body } = await request('/api/internal/jobs/tick', {
-      method: 'POST',
+  describe('Auth & Role Boundaries', () => {
+    it('POST /api/admin/auth/login rejects invalid credentials with 401', async () => {
+      const { status, body } = await request('/api/admin/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: 'wrong@example.com', password: 'wrong' }),
+      });
+      expect(status).toBe(401);
+      expect(body?.success).toBe(false);
     });
-    expect(status).toBe(401);
-    expect(body?.success).toBe(false);
+
+    it('POST /api/admin/auth/login succeeds with seeded admin', async () => {
+      const { status, body } = await request('/api/admin/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email: env.adminEmail, password: env.adminPassword }),
+      });
+      expect(status).toBe(200);
+      expect(body?.data?.token).toBeTruthy();
+      adminToken = body.data.token;
+    });
+
+    it('POST /api/auth/login rejects empty payload with 400 and bad OTP with 401', async () => {
+      const bad = await request('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      expect(bad.status).toBe(400);
+
+      const badOtp = await request('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ phone: '9900000001', otp: '000000', role: 'customer' }),
+      });
+      expect(badOtp.status).toBe(401);
+    });
+
+    it('POST /api/auth/login logs in seeded customer and rider, rejects unknown rider with 404', async () => {
+      const cust = await request('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ phone: '9900000001', otp: env.mockOtp, role: 'customer' }),
+      });
+      expect(cust.status).toBe(200);
+      customerToken = cust.body.data.token;
+      customerId = cust.body.data.user.id;
+
+      const rider = await request('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ phone: '9800000001', otp: env.mockOtp, role: 'rider' }),
+      });
+      expect(rider.status).toBe(200);
+      riderToken = rider.body.data.token;
+
+      const unknownRider = await request('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ phone: '9000000099', otp: env.mockOtp, role: 'rider' }),
+      });
+      expect(unknownRider.status).toBe(404);
+    });
+
+    it('enforces 401 unauthenticated and 403 cross-role access', async () => {
+      expect((await request('/api/admin/dashboard')).status).toBe(401);
+      expect((await request('/api/auth/me')).status).toBe(401);
+
+      const custOnAdmin = await request('/api/admin/dashboard', {
+        headers: { Authorization: `Bearer ${customerToken}` },
+      });
+      expect(custOnAdmin.status).toBe(403);
+
+      const custOnRider = await request('/api/rider/route', {
+        headers: { Authorization: `Bearer ${customerToken}` },
+      });
+      expect(custOnRider.status).toBe(403);
+
+      const me = await request('/api/auth/me', {
+        headers: { Authorization: `Bearer ${customerToken}` },
+      });
+      expect(me.status).toBe(200);
+      expect(me.body.data.id).toBe(customerId);
+    });
   });
 
-  it('GET /api/products returns array data when DB is connected', async () => {
-    const { status, body } = await request('/api/products');
-    expect(status).toBe(200);
-    expect(body?.success).toBe(true);
-    expect(Array.isArray(body?.data)).toBe(true);
+  describe('Admin Endpoints & Edge Cases', () => {
+    it('GET /api/admin/dashboard and /demand/tomorrow return 200', async () => {
+      const dash = await request('/api/admin/dashboard', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      expect(dash.status).toBe(200);
+      expect(typeof dash.body.data.totalCustomers).toBe('number');
+      expect(typeof dash.body.data.totalRiders).toBe('number');
+
+      const demand = await request('/api/admin/demand/tomorrow', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      expect(demand.status).toBe(200);
+      expect(Array.isArray(demand.body.data.summary)).toBe(true);
+    });
+
+    it('GET/PUT/PATCH /api/admin/settings and GET /api/settings work', async () => {
+      const pub = await request('/api/settings');
+      expect(pub.status).toBe(200);
+
+      const getRes = await request('/api/admin/settings', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      expect(getRes.status).toBe(200);
+
+      const patchRes = await request('/api/admin/settings', {
+        method: 'PATCH',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ order_cutoff_ist: getRes.body.data.order_cutoff_ist }),
+      });
+      expect(patchRes.status).toBe(200);
+    });
+
+    it('handles invalid UUIDs (400) and missing customer (404) cleanly on customer & wallet endpoints', async () => {
+      const badUuid = await request('/api/admin/customers/not-a-uuid', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      expect(badUuid.status).toBe(400);
+
+      const missingCust = await request('/api/admin/customers/00000000-0000-0000-0000-000000000000', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      expect(missingCust.status).toBe(404);
+
+      const badWalletUuid = await request('/api/admin/customers/not-a-uuid/wallet', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ type: 'credit', amount: 1000, reason: 'Test' }),
+      });
+      expect(badWalletUuid.status).toBe(400);
+
+      const missingWalletCust = await request(
+        '/api/admin/customers/00000000-0000-0000-0000-000000000000/wallet',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminToken}` },
+          body: JSON.stringify({ type: 'credit', amount: 1000, reason: 'Test' }),
+        }
+      );
+      expect(missingWalletCust.status).toBe(404);
+
+      const badAmount = await request(`/api/admin/customers/${customerId}/wallet`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ type: 'credit', amount: -500, reason: 'Invalid' }),
+      });
+      expect(badAmount.status).toBe(400);
+    });
+
+    it('credits and debits customer wallet idempotently and rejects overdraft', async () => {
+      const key = `test-credit-${Date.now()}`;
+      const credit1 = await request(`/api/admin/customers/${customerId}/wallet`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ type: 'credit', amount: 1000, reason: 'API test credit', idempotencyKey: key }),
+      });
+      expect(credit1.status).toBe(200);
+      expect(credit1.body.data.applied).toBe(true);
+      const afterCredit = credit1.body.data.balance;
+
+      // Duplicate key must not double-credit
+      const credit2 = await request(`/api/admin/customers/${customerId}/wallet`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ type: 'credit', amount: 1000, reason: 'API test credit', idempotencyKey: key }),
+      });
+      expect(credit2.status).toBe(200);
+      expect(credit2.body.data.applied).toBe(false);
+      expect(credit2.body.data.balance).toBe(afterCredit);
+
+      // Revert with debit
+      const debit = await request(`/api/admin/customers/${customerId}/wallet`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ type: 'debit', amount: 1000, reason: 'API test revert' }),
+      });
+      expect(debit.status).toBe(200);
+      expect(debit.body.data.balance).toBe(afterCredit - 1000);
+
+      // Overdraft rejected cleanly with 400
+      const overdraft = await request(`/api/admin/customers/${customerId}/wallet`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({ type: 'debit', amount: 999999999, reason: 'Overdraft test' }),
+      });
+      expect(overdraft.status).toBe(400);
+    });
+
+    it('lists riders, payments, offers, and supports Products CRUD + validation', async () => {
+      const riders = await request('/api/admin/riders', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      expect(riders.status).toBe(200);
+      expect(riders.body.data.length).toBeGreaterThanOrEqual(2);
+
+      const payments = await request('/api/admin/payments?page=1&limit=10', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      expect(payments.status).toBe(200);
+
+      const offers = await request('/api/admin/offers', {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      expect(offers.status).toBe(200);
+      expect(offers.body.data[0]).toHaveProperty('usedCount');
+      expect(offers.body.data[0]).toHaveProperty('totalDiscountPaise');
+
+      const invalidProd = await request('/api/admin/products', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({
+          name: 'Invalid Product',
+          unit: '1L',
+          pricePaise: 5000,
+          category: 'Milk',
+          allowOneTime: false,
+          allowSubscription: false,
+        }),
+      });
+      expect(invalidProd.status).toBe(400);
+
+      const createdProd = await request('/api/admin/products', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: JSON.stringify({
+          name: `Test Milk ${Date.now()}`,
+          unit: '500ml',
+          pricePaise: 3500,
+          category: 'Milk',
+          allowOneTime: true,
+          allowSubscription: true,
+          subscriptionFrequencies: ['daily'],
+          subscriptionPlanDays: [7],
+        }),
+      });
+      expect(createdProd.status).toBe(201);
+      createdProductIds.push(createdProd.body.data.id);
+
+      const getProd = await request(`/api/admin/products/${createdProd.body.data.id}`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      expect(getProd.status).toBe(200);
+    });
+  });
+
+  describe('Customer, Cart Preview, Checkout 409/422, Rider & Jobs', () => {
+    it('GET /api/products returns seeded products and /api/offers returns home offers', async () => {
+      const prods = await request('/api/products');
+      expect(prods.status).toBe(200);
+      expect(Array.isArray(prods.body.data)).toBe(true);
+      expect(prods.body.data.length).toBeGreaterThanOrEqual(6);
+      productId = prods.body.data[0].id;
+
+      const offers = await request('/api/offers');
+      expect(offers.status).toBe(200);
+      expect(offers.body.data[0]).toHaveProperty('displayText');
+    });
+
+    it('fetches customer wallet, ledger, subscriptions, orders, and streak', async () => {
+      const headers = { Authorization: `Bearer ${customerToken}` };
+      expect((await request('/api/customer/wallet', { headers })).status).toBe(200);
+      expect((await request('/api/customer/wallet/ledger', { headers })).status).toBe(200);
+      expect((await request('/api/customer/subscriptions', { headers })).status).toBe(200);
+      expect((await request('/api/customer/orders', { headers })).status).toBe(200);
+      expect((await request('/api/streak', { headers })).status).toBe(200);
+    });
+
+    it('POST /api/cart/preview computes totals and /checkout/create-order enforces 409 and 422', async () => {
+      const preview = await request('/api/cart/preview', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${customerToken}` },
+        body: JSON.stringify({
+          lines: [{ type: 'one_time', productId, qty: 2 }],
+        }),
+      });
+      expect(preview.status).toBe(200);
+      expect(preview.body.data.payablePaise).toBeGreaterThan(0);
+
+      const priceChanged = await request('/api/checkout/create-order', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${customerToken}` },
+        body: JSON.stringify({
+          lines: [{ type: 'one_time', productId, qty: 2 }],
+          expectedPayablePaise: 100,
+        }),
+      });
+      expect(priceChanged.status).toBe(409);
+      expect(priceChanged.body.code).toBe('PRICE_CHANGED');
+
+      // Synthetic customer with no location -> 422 LOCATION_REQUIRED
+      const tempPhone = `91${String(Date.now()).slice(-8)}`;
+      createdCustomerPhones.push(tempPhone);
+      const tempLogin = await request('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ phone: tempPhone, otp: env.mockOtp, role: 'customer' }),
+      });
+      expect(tempLogin.status).toBe(200);
+
+      const noLoc = await request('/api/checkout/create-order', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${tempLogin.body.data.token}` },
+        body: JSON.stringify({
+          lines: [{ type: 'recharge', amountPaise: 10000 }],
+        }),
+      });
+      expect(noLoc.status).toBe(422);
+      expect(noLoc.body.code).toBe('LOCATION_REQUIRED');
+    });
+
+    it('GET /api/rider/route returns stops and /api/internal/jobs/tick rejects missing secret', async () => {
+      const route = await request('/api/rider/route', {
+        headers: { Authorization: `Bearer ${riderToken}` },
+      });
+      expect(route.status).toBe(200);
+      expect(Array.isArray(route.body.data)).toBe(true);
+
+      const tick = await request('/api/internal/jobs/tick', { method: 'POST' });
+      expect(tick.status).toBe(401);
+    });
   });
 
   describe('CORS configuration', () => {

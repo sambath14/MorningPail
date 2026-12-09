@@ -44,16 +44,45 @@ export async function getDashboardStats() {
     delivMap[r.status] = Number(r.count);
   }
 
+  const todayRoutesRes = await query<{
+    rider_id: string;
+    rider_name: string;
+    delivered: string;
+    pending: string;
+    not_delivered: string;
+    last_updated: string | null;
+  }>(
+    `SELECT u.id AS rider_id, u.name AS rider_name,
+            COUNT(*) FILTER (WHERE d.status = 'delivered') AS delivered,
+            COUNT(*) FILTER (WHERE d.status = 'pending') AS pending,
+            COUNT(*) FILTER (WHERE d.status = 'not_delivered') AS not_delivered,
+            MAX(d.created_at)::text AS last_updated
+     FROM users u
+     LEFT JOIN deliveries d ON d.rider_id = u.id AND d.delivery_date = $1
+     WHERE u.role = 'rider' AND u.active = true
+     GROUP BY u.id, u.name
+     ORDER BY u.name ASC`,
+    [today]
+  );
+
   return {
-    riders: Number(ridersRes.rows[0].count),
-    customers: Number(customersRes.rows[0].count),
-    unassignedCustomers: Number(unassignedRes.rows[0].count),
-    tomorrowOneTimeOrders: Number(tomorrowOrdersRes.rows[0].count),
+    totalRiders: Number(ridersRes.rows[0].count),
+    totalCustomers: Number(customersRes.rows[0].count),
+    tomorrowOrders: Number(tomorrowOrdersRes.rows[0].count),
     todayDelivered: delivMap.delivered,
     todayPending: delivMap.pending,
     todayNotDelivered: delivMap.not_delivered,
-    paymentsToday: Number(paymentsRes.rows[0].total),
-    totalWalletBalance: Number(walletRes.rows[0].total),
+    paymentsTodayPaise: Number(paymentsRes.rows[0].total),
+    totalWalletBalancePaise: Number(walletRes.rows[0].total),
+    unassignedCustomers: Number(unassignedRes.rows[0].count),
+    todayRoutes: todayRoutesRes.rows.map((r) => ({
+      riderId: r.rider_id,
+      riderName: r.rider_name,
+      delivered: Number(r.delivered),
+      pending: Number(r.pending),
+      notDelivered: Number(r.not_delivered),
+      lastUpdated: r.last_updated,
+    })),
   };
 }
 
@@ -99,9 +128,20 @@ export async function getTomorrowDemand() {
   );
   const skippedIds = new Set(skipsRes.rows.map((r) => r.subscription_id));
 
-  const productMap = new Map<string, { productId: string; name: string; unit: string; totalQty: number }>();
-  const riderMap = new Map<string, { riderId: string; riderName: string; stopCount: number; totalUnits: number }>();
-  const stops: unknown[] = [];
+  const productMap = new Map<string, { productId: string; productName: string; unit: string; totalQty: number }>();
+  const riderMap = new Map<string, { riderId: string; riderName: string; items: Map<string, { productName: string; unit: string; qty: number }> }>();
+  const details: Array<{
+    customerId: string;
+    customerName: string;
+    address: string;
+    riderName: string;
+    productName: string;
+    unit: string;
+    qty: number;
+    plan: string;
+    source: 'subscription' | 'one_time';
+    instructions: string | null;
+  }> = [];
 
   for (const s of subsRes.rows) {
     if (skippedIds.has(s.subscription_id)) continue;
@@ -112,7 +152,7 @@ export async function getTomorrowDemand() {
 
     const pEntry = productMap.get(s.product_id) ?? {
       productId: s.product_id,
-      name: s.product_name,
+      productName: s.product_name,
       unit: s.unit,
       totalQty: 0,
     };
@@ -120,36 +160,43 @@ export async function getTomorrowDemand() {
     productMap.set(s.product_id, pEntry);
 
     const rKey = s.rider_id ?? 'unassigned';
+    const rName = s.rider_name ?? 'Unassigned';
     const rEntry = riderMap.get(rKey) ?? {
       riderId: rKey,
-      riderName: s.rider_name ?? 'Unassigned',
-      stopCount: 0,
-      totalUnits: 0,
+      riderName: rName,
+      items: new Map(),
     };
-    rEntry.stopCount += 1;
-    rEntry.totalUnits += s.quantity;
+    const itemKey = `${s.product_name}__${s.unit}`;
+    const existingItem = rEntry.items.get(itemKey) ?? { productName: s.product_name, unit: s.unit, qty: 0 };
+    existingItem.qty += s.quantity;
+    rEntry.items.set(itemKey, existingItem);
     riderMap.set(rKey, rEntry);
 
-    stops.push({
-      type: 'subscription',
+    details.push({
       customerId: s.customer_id,
       customerName: s.customer_name,
-      address: s.address,
-      riderId: s.rider_id,
-      riderName: s.rider_name,
+      address: s.address ?? '',
+      riderName: rName,
       productName: s.product_name,
       unit: s.unit,
-      quantity: s.quantity,
+      qty: s.quantity,
+      plan: s.frequency,
+      source: 'subscription',
+      instructions: null,
     });
   }
 
   return {
-    tomorrowDate: tomorrow,
-    cutoff,
+    date: tomorrow,
     locked,
-    productSummary: Array.from(productMap.values()),
-    riderLoad: Array.from(riderMap.values()),
-    stops,
+    cutoffTime: cutoff,
+    summary: Array.from(productMap.values()),
+    byRider: Array.from(riderMap.values()).map((r) => ({
+      riderId: r.riderId,
+      riderName: r.riderName,
+      items: Array.from(r.items.values()),
+    })),
+    details,
   };
 }
 

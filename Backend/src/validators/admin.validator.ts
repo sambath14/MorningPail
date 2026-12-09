@@ -1,11 +1,17 @@
 import { z } from 'zod';
 
-export const adminWalletSchema = z.object({
-  type: z.enum(['credit', 'debit']),
-  amount: z.number().int().positive(),
-  reason: z.string().min(3),
-  idempotencyKey: z.string().min(3).optional(),
-});
+export const adminWalletSchema = z
+  .object({
+    type: z.enum(['credit', 'debit']),
+    amount: z.number().int().positive().optional(),
+    amountPaise: z.number().int().positive().optional(),
+    reason: z.string().trim().min(3),
+    idempotencyKey: z.string().min(3).optional(),
+  })
+  .refine((d) => (d.amount ?? d.amountPaise) !== undefined, {
+    message: 'amount (or amountPaise) is required',
+    path: ['amount'],
+  });
 
 export const updateCustomerLocationSchema = z.object({
   address: z.string().min(3),
@@ -69,4 +75,6 @@ export const putSettingsSchema = z.object({
   rider_lockout_ist: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   order_cutoff: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   rider_lockout: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  orderCutoff: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  riderLockout: z.string().regex(/^\d{2}:\d{2}$/).optional(),
 });

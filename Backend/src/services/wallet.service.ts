@@ -21,8 +21,8 @@ export async function applyWalletEntry(
   externalClient?: PoolClient
 ): Promise<{ applied: boolean; balance: number; reserved: number }> {
   const run = async (client: PoolClient) => {
-    if (params.amount <= 0) {
-      throw new AppError('Wallet amount must be positive', 400);
+    if (!Number.isInteger(params.amount) || params.amount <= 0) {
+      throw new AppError('Wallet amount must be a positive integer in paise', 400);
     }
 
     // Ensure wallet row exists
