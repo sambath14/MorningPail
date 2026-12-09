@@ -18,7 +18,11 @@ import StopDetails from '../src/Screens/Rider/StopDetails/StopDetails';
 import PhotoConfirm from '../src/Screens/Rider/PhotoConfirm/PhotoConfirm';
 import SplashScreen from '../src/Screens/SplashScreen/SplashScreen';
 import { MMKVStorage } from '../src/Screens/Utils/Constants';
-import { getToken } from '@react-native-firebase/messaging';
+import {
+  getToken,
+  requestPermission,
+} from '@react-native-firebase/messaging';
+import { Platform } from 'react-native';
 
 const mockNavigate = jest.fn();
 const mockGoBack = jest.fn();
@@ -70,6 +74,7 @@ describe('MorningPail screen regression suite', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     jest.useRealTimers();
   });
 
@@ -140,7 +145,9 @@ describe('MorningPail screen regression suite', () => {
   });
 
   it('sends the customer FCM token in the login request', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
     mockRouteParams = { role: 'customer' };
+    jest.mocked(requestPermission).mockResolvedValue(1);
     jest.mocked(getToken).mockResolvedValue('customer-fcm-token');
     const user = {
       id: 'customer-1',
@@ -184,6 +191,11 @@ describe('MorningPail screen regression suite', () => {
         fcmToken: 'customer-fcm-token',
       }),
     );
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+    expect(getToken).toHaveBeenCalledTimes(1);
+    expect(
+      jest.mocked(requestPermission).mock.invocationCallOrder[0],
+    ).toBeLessThan(jest.mocked(getToken).mock.invocationCallOrder[0]);
     await act(async () => tree.unmount());
   });
 

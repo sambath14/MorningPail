@@ -32,6 +32,7 @@ jest.mock('@react-native-firebase/messaging', () => {
   const instance = {
     getToken: jest.fn(() => Promise.resolve('mock-fcm-token')),
     getInitialNotification: jest.fn(() => Promise.resolve(null)),
+    isDeviceRegisteredForRemoteMessages: jest.fn(() => true),
   };
   return {
     AuthorizationStatus: { AUTHORIZED: 1, PROVISIONAL: 2 },
@@ -39,10 +40,12 @@ jest.mock('@react-native-firebase/messaging', () => {
     getMessaging: jest.fn(() => instance),
     getToken: jest.fn(() => Promise.resolve('mock-fcm-token')),
     getInitialNotification: jest.fn(() => Promise.resolve(null)),
+    isDeviceRegisteredForRemoteMessages: jest.fn(() => true),
     onMessage: jest.fn(() => jest.fn()),
     onNotificationOpenedApp: jest.fn(() => jest.fn()),
     onTokenRefresh: jest.fn(() => jest.fn()),
     requestPermission: jest.fn(() => Promise.resolve(1)),
+    registerDeviceForRemoteMessages: jest.fn(() => Promise.resolve()),
     setBackgroundMessageHandler: jest.fn(),
   };
 });

@@ -4,7 +4,10 @@ import { Provider } from 'react-redux';
 import {
   deleteToken,
   getToken,
+  isDeviceRegisteredForRemoteMessages,
   onMessage,
+  registerDeviceForRemoteMessages,
+  requestPermission,
 } from '@react-native-firebase/messaging';
 import notifee, {
   AndroidImportance,
@@ -56,6 +59,24 @@ describe('NotificationService', () => {
     await expect(requestNotificationPermission()).resolves.toBe(false);
     expect(PermissionsAndroid.request).toHaveBeenCalledWith(
       PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+    );
+  });
+
+  it('requests Android 13 permission before retrieving an FCM token', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    jest.spyOn(Platform, 'Version', 'get').mockReturnValue(33);
+    const permissionRequest = jest
+      .spyOn(PermissionsAndroid, 'request')
+      .mockResolvedValue(PermissionsAndroid.RESULTS.GRANTED);
+    jest.mocked(getToken).mockResolvedValue('android-fcm-token');
+
+    await expect(getDeviceFcmToken()).resolves.toBe('android-fcm-token');
+
+    expect(PermissionsAndroid.request).toHaveBeenCalledWith(
+      PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+    );
+    expect(permissionRequest.mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(getToken).mock.invocationCallOrder[0],
     );
   });
 
@@ -121,6 +142,35 @@ describe('NotificationService', () => {
 
     await expect(getDeviceFcmToken()).resolves.toBe('customer-fcm-token');
     expect(Storage.getFcmToken()).toBe('customer-fcm-token');
+  });
+
+  it('requests iOS permission and registers remote messages before getting a token', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    jest.mocked(requestPermission).mockResolvedValue(1);
+    jest.mocked(isDeviceRegisteredForRemoteMessages).mockReturnValue(false);
+    jest.mocked(registerDeviceForRemoteMessages).mockResolvedValue(undefined);
+    jest.mocked(getToken).mockResolvedValue('ios-fcm-token');
+
+    await expect(getDeviceFcmToken()).resolves.toBe('ios-fcm-token');
+
+    const permissionOrder =
+      jest.mocked(requestPermission).mock.invocationCallOrder[0];
+    const registrationOrder =
+      jest.mocked(registerDeviceForRemoteMessages).mock.invocationCallOrder[0];
+    const tokenOrder = jest.mocked(getToken).mock.invocationCallOrder[0];
+    expect(permissionOrder).toBeLessThan(registrationOrder);
+    expect(registrationOrder).toBeLessThan(tokenOrder);
+  });
+
+  it('warns without logging token data when getToken returns empty', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    jest.mocked(getToken).mockResolvedValue('');
+
+    await expect(getDeviceFcmToken()).resolves.toBe('');
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('FCM returned an empty device token'),
+    );
+    expect(Storage.getFcmToken()).toBeNull();
   });
 
   it('updates and clears the stored token on refresh', () => {

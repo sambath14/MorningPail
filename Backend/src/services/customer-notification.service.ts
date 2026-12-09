@@ -28,6 +28,6 @@ export async function notifyCustomer(
       notification.data
     );
   } catch (error) {
-    console.error('Failed to send customer FCM notification.', error);
+    console.error('Failed to look up tokens or send customer FCM notification.', error);
   }
 }

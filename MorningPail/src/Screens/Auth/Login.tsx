@@ -59,8 +59,8 @@ const Login: React.FC = () => {
           if (fcmToken) {
             payload.fcmToken = fcmToken;
           }
-        } catch (error) {
-          console.warn('Unable to retrieve an FCM token before customer login.', error);
+        } catch {
+          // FCM token failures are logged in NotificationService; login can proceed.
         }
       }
       const res = await post<LoginResponse>(ENDPOINTS.AUTH_LOGIN, payload);

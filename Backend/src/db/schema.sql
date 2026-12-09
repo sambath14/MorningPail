@@ -224,6 +224,11 @@ CREATE TABLE IF NOT EXISTS customer_fcm_tokens (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+ALTER TABLE customer_fcm_tokens ADD COLUMN IF NOT EXISTS token TEXT;
+ALTER TABLE customer_fcm_tokens ADD COLUMN IF NOT EXISTS customer_id UUID;
+ALTER TABLE customer_fcm_tokens ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE customer_fcm_tokens ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
+
 CREATE INDEX IF NOT EXISTS customer_fcm_tokens_customer_active_idx
   ON customer_fcm_tokens (customer_id) WHERE active = true;
 

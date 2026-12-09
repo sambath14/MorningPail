@@ -1,8 +1,27 @@
 import http from 'http';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+const fcmMocks = vi.hoisted(() => ({
+  cert: vi.fn((account) => account),
+  getApps: vi.fn(() => []),
+  initializeApp: vi.fn(),
+  getMessaging: vi.fn(),
+  sendEachForMulticast: vi.fn(),
+}));
+
+vi.mock('firebase-admin/app', () => ({
+  cert: fcmMocks.cert,
+  getApps: fcmMocks.getApps,
+  initializeApp: fcmMocks.initializeApp,
+}));
+vi.mock('firebase-admin/messaging', () => ({
+  getMessaging: fcmMocks.getMessaging,
+}));
+
 import app from '../app';
 import { pool } from '../config/db';
 import { env } from '../config/env';
+import { sendCustomerPush } from '../services/fcm.service';
 
 let server: http.Server;
 let baseUrl: string;
@@ -15,6 +34,15 @@ const createdProductIds: string[] = [];
 const createdCustomerPhones: string[] = [];
 
 beforeAll(async () => {
+  fcmMocks.getMessaging.mockReturnValue({
+    sendEachForMulticast: fcmMocks.sendEachForMulticast,
+  });
+  fcmMocks.sendEachForMulticast.mockImplementation(async ({ tokens }: { tokens: string[] }) => ({
+    successCount: tokens.length,
+    failureCount: 0,
+    responses: tokens.map(() => ({ success: true, messageId: 'mock-message-id' })),
+  }));
+
   await new Promise<void>((resolve) => {
     server = http.createServer(app);
     server.listen(0, '127.0.0.1', () => {
@@ -131,6 +159,12 @@ describe('Backend API Integration', { timeout: 20000 }, () => {
       const phone = `92${String(Date.now()).slice(-8)}`;
       const firstFcmToken = `api-test-token-one-${phone}`;
       const secondFcmToken = `api-test-token-two-${phone}`;
+      const previousFirebaseServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT;
+      process.env.FIREBASE_SERVICE_ACCOUNT = JSON.stringify({
+        project_id: 'api-test-project',
+        client_email: 'firebase@api-test-project.iam.gserviceaccount.com',
+        private_key: 'test-private-key',
+      });
       createdCustomerPhones.push(phone);
 
       const firstLogin = await request('/api/auth/login', {
@@ -158,11 +192,20 @@ describe('Backend API Integration', { timeout: 20000 }, () => {
       const authHeaders = { Authorization: `Bearer ${secondLogin.body.data.token}` };
 
       const registered = await pool.query(
-        `SELECT token FROM customer_fcm_tokens
+        `SELECT token, customer_id, active, updated_at FROM customer_fcm_tokens
          WHERE customer_id = $1 AND active = true ORDER BY token`,
         [customerId]
       );
       expect(registered.rows.map((row) => row.token)).toEqual([firstFcmToken, secondFcmToken]);
+      expect(registered.rows.every((row) => row.customer_id === customerId && row.active)).toBe(true);
+      expect(registered.rows.every((row) => row.updated_at instanceof Date)).toBe(true);
+      expect(fcmMocks.sendEachForMulticast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tokens: [firstFcmToken],
+          notification: expect.objectContaining({ title: 'Welcome back to MorningPail' }),
+          data: { type: 'LOGIN' },
+        })
+      );
 
       const removeOne = await request('/api/auth/logout', {
         method: 'POST',
@@ -186,6 +229,19 @@ describe('Backend API Integration', { timeout: 20000 }, () => {
         [customerId]
       );
       expect(afterLogout.rows).toHaveLength(0);
+
+      const callCountAfterLoginPush = fcmMocks.sendEachForMulticast.mock.calls.length;
+      await sendCustomerPush(
+        customerId,
+        { title: 'Post logout test', body: 'This must not be sent' },
+        { type: 'TEST' }
+      );
+      expect(fcmMocks.sendEachForMulticast).toHaveBeenCalledTimes(callCountAfterLoginPush);
+      if (previousFirebaseServiceAccount === undefined) {
+        delete process.env.FIREBASE_SERVICE_ACCOUNT;
+      } else {
+        process.env.FIREBASE_SERVICE_ACCOUNT = previousFirebaseServiceAccount;
+      }
     });
 
     it('enforces 401 unauthenticated and 403 cross-role access', async () => {

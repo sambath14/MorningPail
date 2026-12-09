@@ -2,6 +2,8 @@ import {
   AuthorizationStatus,
   getMessaging,
   getToken,
+  isDeviceRegisteredForRemoteMessages,
+  registerDeviceForRemoteMessages,
   requestPermission,
   type RemoteMessage,
 } from '@react-native-firebase/messaging';
@@ -145,11 +147,45 @@ export const handleBackgroundMessage = async (
 };
 
 export const getDeviceFcmToken = async (): Promise<string> => {
-  const token = await getToken(getMessaging());
-  if (token) {
-    Storage.setFcmToken(token);
+  await requestNotificationPermission();
+
+  const messagingInstance = getMessaging();
+  try {
+    if (
+      Platform.OS === 'ios' &&
+      !isDeviceRegisteredForRemoteMessages(messagingInstance)
+    ) {
+      await registerDeviceForRemoteMessages(messagingInstance);
+    }
+
+    const token = await getToken(messagingInstance);
+    if (typeof token !== 'string' || token.trim().length === 0) {
+      console.warn(
+        'FCM returned an empty device token; verify Firebase native configuration and notification permissions.',
+      );
+      return '';
+    }
+
+    try {
+      Storage.setFcmToken(token);
+    } catch (error) {
+      console.warn('Unable to cache the FCM token locally.', error);
+    }
+    return token;
+  } catch (error) {
+    const errorCode =
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      typeof error.code === 'string'
+        ? error.code
+        : 'unknown';
+    console.warn(
+      'FCM token retrieval failed; verify Firebase native configuration, APNs setup, and notification permissions.',
+      { code: errorCode },
+    );
+    throw error;
   }
-  return token;
 };
 
 export const saveRefreshedFcmToken = (token?: string): void => {

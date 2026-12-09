@@ -1,7 +1,76 @@
 import { pool } from '../config/db';
 
+async function migrateCustomerFcmTokens() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS customer_fcm_tokens (
+      token TEXT PRIMARY KEY,
+      customer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      active BOOLEAN NOT NULL DEFAULT true,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+  `);
+
+  await pool.query(`
+    ALTER TABLE customer_fcm_tokens ADD COLUMN IF NOT EXISTS token TEXT;
+    ALTER TABLE customer_fcm_tokens ADD COLUMN IF NOT EXISTS customer_id UUID;
+    ALTER TABLE customer_fcm_tokens ADD COLUMN IF NOT EXISTS active BOOLEAN;
+    ALTER TABLE customer_fcm_tokens ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ;
+
+    UPDATE customer_fcm_tokens SET active = true WHERE active IS NULL;
+    UPDATE customer_fcm_tokens SET updated_at = now() WHERE updated_at IS NULL;
+
+    ALTER TABLE customer_fcm_tokens ALTER COLUMN token SET NOT NULL;
+    ALTER TABLE customer_fcm_tokens ALTER COLUMN customer_id SET NOT NULL;
+    ALTER TABLE customer_fcm_tokens ALTER COLUMN active SET DEFAULT true;
+    ALTER TABLE customer_fcm_tokens ALTER COLUMN active SET NOT NULL;
+    ALTER TABLE customer_fcm_tokens ALTER COLUMN updated_at SET DEFAULT now();
+    ALTER TABLE customer_fcm_tokens ALTER COLUMN updated_at SET NOT NULL;
+
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'customer_fcm_tokens_customer_id_fkey'
+          AND conrelid = 'public.customer_fcm_tokens'::regclass
+      ) THEN
+        ALTER TABLE customer_fcm_tokens
+          ADD CONSTRAINT customer_fcm_tokens_customer_id_fkey
+          FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE CASCADE;
+      END IF;
+    END;
+    $$;
+
+    DROP INDEX IF EXISTS customer_fcm_tokens_token_uidx;
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_index i
+        JOIN pg_attribute a
+          ON a.attrelid = i.indrelid
+         AND a.attname = 'token'
+        WHERE i.indrelid = 'public.customer_fcm_tokens'::regclass
+          AND i.indisunique
+          AND i.indisvalid
+          AND i.indnatts = 1
+          AND i.indkey[0] = a.attnum
+      ) THEN
+        CREATE UNIQUE INDEX customer_fcm_tokens_token_uidx
+          ON customer_fcm_tokens (token);
+      END IF;
+    END;
+    $$;
+
+    CREATE INDEX IF NOT EXISTS customer_fcm_tokens_customer_active_idx
+      ON customer_fcm_tokens (customer_id) WHERE active = true;
+  `);
+}
+
 async function migrate() {
   console.log('Running idempotent migrations...');
+
+  await migrateCustomerFcmTokens();
 
   await pool.query(`
     ALTER TABLE users ADD COLUMN IF NOT EXISTS delivery_instructions TEXT;
@@ -22,15 +91,6 @@ async function migrate() {
     );
     ALTER TABLE notifications ADD COLUMN IF NOT EXISTS type TEXT NOT NULL DEFAULT 'info';
     ALTER TABLE notifications ADD COLUMN IF NOT EXISTS read_at TIMESTAMPTZ;
-
-    CREATE TABLE IF NOT EXISTS customer_fcm_tokens (
-      token TEXT PRIMARY KEY,
-      customer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      active BOOLEAN NOT NULL DEFAULT true,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-    CREATE INDEX IF NOT EXISTS customer_fcm_tokens_customer_active_idx
-      ON customer_fcm_tokens (customer_id) WHERE active = true;
 
     CREATE TABLE IF NOT EXISTS customer_notification_cooldowns (
       customer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,

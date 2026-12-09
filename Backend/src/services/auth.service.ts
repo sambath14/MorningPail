@@ -55,7 +55,10 @@ export async function loginWithOtp(
       try {
         await registerCustomerFcmToken(user.id, fcmToken);
       } catch (error) {
-        console.error('Failed to register customer FCM token during login.', error);
+        console.error(
+          'Failed to persist customer FCM token during login; this device may not receive push notifications.',
+          error
+        );
       }
     }
     await notifyCustomer(user.id, {
