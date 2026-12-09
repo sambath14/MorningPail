@@ -9,30 +9,28 @@ import { Modal } from '../../common/Modal';
 import { Toast, type ToastState } from '../../common/Toast';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePagination } from '../../hooks/usePagination';
-import { get, post } from '../../utils/apihandler';
+import { getList, post } from '../../utils/apihandler';
 import { CRM_ENDPOINTS } from '../../constants/api';
+import { formatISTDate } from '../../utils/formatDate';
 
 interface RiderRow {
   id: string;
   name: string;
-  mobile: string;
-  assignedCustomers: number;
-  todayDelivered: number;
-  todayTotal: number;
+  phone: string;
+  active: boolean;
+  deliveredCount: number;
+  notDeliveredCount: number;
+  pendingToday: number;
+  customerCount: number;
+  activeSince: string;
 }
-
-const MOCK_RIDERS: RiderRow[] = [
-  { id: 'r-1', name: 'Ramesh Kumar', mobile: '+91 98450 22334', assignedCustomers: 51, todayDelivered: 48, todayTotal: 51 },
-  { id: 'r-2', name: 'Suresh Babu', mobile: '+91 98451 55667', assignedCustomers: 44, todayDelivered: 42, todayTotal: 44 },
-  { id: 'r-3', name: 'Mahesh Yadav', mobile: '+91 99001 88990', assignedCustomers: 42, todayDelivered: 35, todayTotal: 42 },
-];
 
 export function Riders() {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
   const { page, limit, total, totalPages, setPage, setTotal, resetPage } = usePagination();
-  const [rows, setRows] = useState<RiderRow[]>(MOCK_RIDERS);
+  const [rows, setRows] = useState<RiderRow[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [addOpen, setAddOpen] = useState(false);
@@ -45,14 +43,13 @@ export function Riders() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    get<{ items?: RiderRow[]; total?: number } | RiderRow[]>(CRM_ENDPOINTS.RIDERS, {
+    getList<RiderRow>(CRM_ENDPOINTS.RIDERS, {
       params: { search: debouncedSearch || undefined, page, limit },
     })
       .then((res) => {
         if (!active) return;
-        const list = Array.isArray(res) ? res : (res?.items ?? []);
-        setRows(list);
-        setTotal(Array.isArray(res) ? res.length : (res?.total ?? list.length));
+        setRows(res.items);
+        setTotal(res.total);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -76,16 +73,18 @@ export function Riders() {
     try {
       const created = await post<RiderRow>(CRM_ENDPOINTS.RIDERS, {
         name: name.trim(),
-        mobile: mobile.trim(),
-        routeLatLng: latLng.trim() || undefined,
+        phone: mobile.trim().replace(/\D/g, '').slice(-10),
       });
       const newRider: RiderRow = {
-        id: created?.id ?? `r-${Date.now()}`,
-        name: created?.name ?? name.trim(),
-        mobile: created?.mobile ?? mobile.trim(),
-        assignedCustomers: created?.assignedCustomers ?? 0,
-        todayDelivered: created?.todayDelivered ?? 0,
-        todayTotal: created?.todayTotal ?? 0,
+        id: created.id,
+        name: created.name,
+        phone: created.phone,
+        active: created.active ?? true,
+        deliveredCount: created.deliveredCount ?? 0,
+        notDeliveredCount: created.notDeliveredCount ?? 0,
+        pendingToday: created.pendingToday ?? 0,
+        customerCount: created.customerCount ?? 0,
+        activeSince: created.activeSince ?? new Date().toISOString(),
       };
       setRows((prev) => [newRider, ...prev]);
       setToast({ message: `Rider ${newRider.name} added.`, type: 'success' });
@@ -105,13 +104,22 @@ export function Riders() {
 
   const columns: Column<RiderRow>[] = [
     { key: 'name', header: 'Rider Name', render: (r) => <span className="font-medium text-ink">{r.name}</span> },
-    { key: 'mobile', header: 'Mobile', render: (r) => <span className="tabular-nums text-ink-muted">{r.mobile}</span> },
-    { key: 'customers', header: 'Assigned Customers', align: 'right', render: (r) => <span className="tabular-nums">{r.assignedCustomers}</span> },
+    { key: 'phone', header: 'Phone', render: (r) => <span className="tabular-nums text-ink-muted">{r.phone}</span> },
+    { key: 'customers', header: 'Customers', align: 'right', render: (r) => <span className="tabular-nums">{r.customerCount}</span> },
     {
       key: 'progress',
-      header: "Today's Progress",
+      header: "Today's Stops",
       align: 'right',
-      render: (r) => <span className="font-medium tabular-nums">{r.todayDelivered} / {r.todayTotal}</span>,
+      render: (r) => (
+        <span className="font-medium tabular-nums">
+          {r.deliveredCount} del / {r.pendingToday} pend / {r.notDeliveredCount} missed
+        </span>
+      ),
+    },
+    {
+      key: 'activeSince',
+      header: 'Active Since',
+      render: (r) => <span className="text-xs text-ink-muted">{formatISTDate(r.activeSince)}</span>,
     },
     {
       key: 'action',

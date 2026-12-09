@@ -6,7 +6,7 @@ import { StatCard } from '../../common/StatCard';
 import { StatusBadge } from '../../common/StatusBadge';
 import { Table, type Column } from '../../common/Table';
 import { Toast, type ToastState } from '../../common/Toast';
-import { del, get } from '../../utils/apihandler';
+import { get, patch } from '../../utils/apihandler';
 import { CRM_ENDPOINTS } from '../../constants/api';
 import type { RiderCustomerStop, RiderDetailResponse } from '../../types/crm';
 
@@ -56,7 +56,7 @@ export function RiderDetails() {
   const handleUnassign = async (customerId: string | number) => {
     if (!id) return;
     try {
-      await del(CRM_ENDPOINTS.UNASSIGN_RIDER_CUSTOMER(id, String(customerId)));
+      await patch(CRM_ENDPOINTS.CUSTOMER_RIDER(String(customerId)), { riderId: null });
       setToast({ message: 'Customer unassigned from rider.', type: 'success' });
       fetchRider();
     } catch (err: unknown) {

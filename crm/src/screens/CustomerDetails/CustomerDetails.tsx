@@ -6,7 +6,7 @@ import { StatusBadge } from '../../common/StatusBadge';
 import { Modal } from '../../common/Modal';
 import { Toast, type ToastState } from '../../common/Toast';
 import { Table, type Column } from '../../common/Table';
-import { get, post, patch } from '../../utils/apihandler';
+import { get, getList, post, patch } from '../../utils/apihandler';
 import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatCurrency, formatIST } from '../../utils/formatDate';
 import type {
@@ -35,6 +35,9 @@ export function CustomerDetails() {
   const [walletModal, setWalletModal] = useState<'CREDIT' | 'DEBIT' | null>(null);
   const [walletAmount, setWalletAmount] = useState('');
   const [walletReason, setWalletReason] = useState('');
+  const [walletIdempotencyKey, setWalletIdempotencyKey] = useState('');
+  const [walletSubmitting, setWalletSubmitting] = useState(false);
+  const [ledger, setLedger] = useState<WalletLedgerEntry[]>([]);
 
   // Location modal
   const [locationModal, setLocationModal] = useState(false);
@@ -53,13 +56,17 @@ export function CustomerDetails() {
     }
     setLoading(true);
     setLoadError('');
-    get<CustomerDetailResponse>(CRM_ENDPOINTS.CUSTOMER_DETAILS(id))
-      .then((res) => {
+    Promise.all([
+      get<CustomerDetailResponse>(CRM_ENDPOINTS.CUSTOMER_DETAILS(id)),
+      getList<WalletLedgerEntry>(CRM_ENDPOINTS.CUSTOMER_LEDGER(id), { params: { limit: 50 } }),
+    ])
+      .then(([res, ledgerRes]) => {
         if (!res) {
           setLoadError('Customer not found.');
           return;
         }
         setData(res);
+        setLedger(ledgerRes.items);
       })
       .catch((err: unknown) => {
         const msg =
@@ -86,7 +93,6 @@ export function CustomerDetails() {
 
   const customer: CustomerSummary | null = data ? (data.customer ?? data) : null;
   const subscriptions: CustomerSubscription[] = data?.subscriptions ?? [];
-  const ledger: WalletLedgerEntry[] = data?.ledger ?? [];
 
   const walletBalanceRs =
     typeof customer?.walletBalancePaise === 'number'
@@ -98,12 +104,15 @@ export function CustomerDetails() {
     if (!id) return;
     const amt = Number(walletAmount);
     if (!amt || amt <= 0 || !walletReason.trim() || !walletModal) return;
+    const amountPaise = Math.round(amt * 100);
+    setWalletSubmitting(true);
 
     try {
       await post(CRM_ENDPOINTS.CUSTOMER_WALLET(id), {
         type: walletModal.toLowerCase(),
-        amount: amt,
+        amountPaise,
         reason: walletReason.trim(),
+        idempotencyKey: walletIdempotencyKey || crypto.randomUUID(),
       });
       setToast({
         message: `Wallet ${walletModal.toLowerCase()}ed by ${formatCurrency(amt)}.`,
@@ -118,6 +127,8 @@ export function CustomerDetails() {
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
         'Failed to update wallet.';
       setToast({ message: msg, type: 'error' });
+    } finally {
+      setWalletSubmitting(false);
     }
   };
 
@@ -317,7 +328,10 @@ export function CustomerDetails() {
               <div className="mt-5 flex gap-2">
                 <button
                   type="button"
-                  onClick={() => setWalletModal('CREDIT')}
+                  onClick={() => {
+                    setWalletIdempotencyKey(crypto.randomUUID());
+                    setWalletModal('CREDIT');
+                  }}
                   className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-success px-3 py-2 text-xs font-semibold text-white hover:bg-success-bright"
                 >
                   <PlusCircle className="h-3.5 w-3.5" />
@@ -325,7 +339,10 @@ export function CustomerDetails() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setWalletModal('DEBIT')}
+                  onClick={() => {
+                    setWalletIdempotencyKey(crypto.randomUUID());
+                    setWalletModal('DEBIT');
+                  }}
                   className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-error px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
                 >
                   <MinusCircle className="h-3.5 w-3.5" />
@@ -402,9 +419,10 @@ export function CustomerDetails() {
           </div>
           <button
             type="submit"
-            className="w-full rounded-lg bg-primary py-2 text-sm font-semibold text-white hover:bg-fresh-blue"
+            disabled={walletSubmitting}
+            className="w-full rounded-lg bg-primary py-2 text-sm font-semibold text-white hover:bg-fresh-blue disabled:opacity-50"
           >
-            Confirm {walletModal === 'CREDIT' ? 'Credit' : 'Debit'}
+            {walletSubmitting ? 'Submitting...' : `Confirm ${walletModal === 'CREDIT' ? 'Credit' : 'Debit'}`}
           </button>
         </form>
       </Modal>

@@ -9,49 +9,24 @@ import { StatusBadge } from '../../common/StatusBadge';
 import { Toast, type ToastState } from '../../common/Toast';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePagination } from '../../hooks/usePagination';
-import { get } from '../../utils/apihandler';
+import { getList } from '../../utils/apihandler';
 import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatCurrency } from '../../utils/formatDate';
 
 interface CustomerRow {
   id: string;
   name: string;
-  mobile: string;
+  phone: string;
   address: string;
-  riderName: string | null;
-  walletBalance: number;
-  activeSubscriptions: number;
+  walletBalancePaise: number;
+  reservedPaise: number;
+  availablePaise: number;
+  rider: { id: string; name: string } | null;
+  streakCurrent: number;
+  subscriptionSummary: string;
+  active: boolean;
+  createdAt: string;
 }
-
-const MOCK_CUSTOMERS: CustomerRow[] = [
-  {
-    id: 'c-101',
-    name: 'Ananya Sharma',
-    mobile: '+91 98450 11223',
-    address: '12th Main, Indiranagar, Bengaluru',
-    riderName: 'Ramesh Kumar',
-    walletBalance: 1240,
-    activeSubscriptions: 2,
-  },
-  {
-    id: 'c-102',
-    name: 'Vikram Nair',
-    mobile: '+91 98451 44556',
-    address: '4th Block, Koramangala, Bengaluru',
-    riderName: null,
-    walletBalance: 85,
-    activeSubscriptions: 1,
-  },
-  {
-    id: 'c-103',
-    name: 'Priya Menon',
-    mobile: '+91 99001 77889',
-    address: 'Sector 2, HSR Layout, Bengaluru',
-    riderName: 'Mahesh Yadav',
-    walletBalance: 650,
-    activeSubscriptions: 1,
-  },
-];
 
 export function Customers() {
   const navigate = useNavigate();
@@ -60,21 +35,20 @@ export function Customers() {
   const debouncedSearch = useDebounce(search, 300);
   const [filter, setFilter] = useState(searchParams.get('filter') || 'all');
   const { page, limit, total, totalPages, setPage, setTotal, resetPage } = usePagination();
-  const [rows, setRows] = useState<CustomerRow[]>(MOCK_CUSTOMERS);
+  const [rows, setRows] = useState<CustomerRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    get<{ items?: CustomerRow[]; total?: number } | CustomerRow[]>(CRM_ENDPOINTS.CUSTOMERS, {
+    getList<CustomerRow>(CRM_ENDPOINTS.CUSTOMERS, {
       params: { search: debouncedSearch || undefined, filter, page, limit },
     })
       .then((res) => {
         if (!active) return;
-        const list = Array.isArray(res) ? res : (res?.items ?? []);
-        setRows(list);
-        setTotal(Array.isArray(res) ? res.length : (res?.total ?? list.length));
+        setRows(res.items);
+        setTotal(res.total);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -109,7 +83,7 @@ export function Customers() {
       render: (r) => (
         <div>
           <p className="font-medium text-ink">{r.name}</p>
-          <p className="text-xs text-ink-muted tabular-nums">{r.mobile}</p>
+          <p className="text-xs text-ink-muted tabular-nums">{r.phone}</p>
         </div>
       ),
     },
@@ -122,8 +96,8 @@ export function Customers() {
       key: 'rider',
       header: 'Assigned Rider',
       render: (r) =>
-        r.riderName ? (
-          <span className="text-sm text-ink">{r.riderName}</span>
+        r.rider?.name ? (
+          <span className="text-sm text-ink">{r.rider.name}</span>
         ) : (
           <StatusBadge label="Unassigned" variant="warning" />
         ),
@@ -132,21 +106,24 @@ export function Customers() {
       key: 'wallet',
       header: 'Wallet Balance',
       align: 'right',
-      render: (r) => (
-        <span
-          className={`font-semibold tabular-nums ${
-            r.walletBalance < 200 ? 'text-error' : 'text-ink'
-          }`}
-        >
-          {formatCurrency(r.walletBalance)}
-        </span>
-      ),
+      render: (r) => {
+        const rupees = Math.round((r.walletBalancePaise ?? 0) / 100);
+        return (
+          <span
+            className={`font-semibold tabular-nums ${
+              rupees < 200 ? 'text-error' : 'text-ink'
+            }`}
+          >
+            {formatCurrency(rupees)}
+          </span>
+        );
+      },
     },
     {
       key: 'subs',
       header: 'Subscriptions',
       align: 'center',
-      render: (r) => <span className="tabular-nums">{r.activeSubscriptions}</span>,
+      render: (r) => <span className="tabular-nums">{r.subscriptionSummary}</span>,
     },
     {
       key: 'actions',
