@@ -19,7 +19,10 @@ export type SubscriptionFrequency =
   | 'Daily'
   | 'Alternate'
   | 'Weekdays'
-  | 'Weekends';
+  | 'Weekends'
+  | 'daily'
+  | 'alternate'
+  | 'weekdays';
 
 export type SubscriptionDuration =
   | '1 week'
@@ -32,11 +35,16 @@ export interface Product {
   name: string;
   unit: string;
   price: number;
+  pricePaise?: number;
   mrp?: number;
   category: string;
   imageUrl?: string;
   description?: string;
   subscribable: boolean;
+  allowOneTime?: boolean;
+  allowSubscription?: boolean;
+  subscriptionFrequencies?: ('daily' | 'alternate' | 'weekdays')[];
+  subscriptionPlanDays?: number[];
   enabledFrequencies?: SubscriptionFrequency[];
   enabledDurations?: SubscriptionDuration[];
   inStock: boolean;
@@ -50,6 +58,53 @@ export interface CartItem {
   orderType: 'once' | 'subscribe';
   frequency?: SubscriptionFrequency;
   duration?: SubscriptionDuration;
+  planDays?: number;
+  weekdays?: number[];
+}
+
+export interface OfferBanner {
+  id: string | number;
+  title: string;
+  type: 'recharge_bonus' | 'subscription_discount' | 'trial_price' | 'free_days';
+  discountType?: 'percent' | 'flat' | null;
+  value?: number;
+  minAmountPaise?: number;
+  maxDiscountPaise?: number | null;
+  displayText: string;
+}
+
+export interface CartPreviewNudge {
+  offerId: number | string;
+  message: string;
+  amountNeededPaise: number;
+}
+
+export interface CartPreviewResponse {
+  lines: Array<{
+    type: 'subscription' | 'one_time' | 'recharge';
+    productId?: string | number;
+    qty?: number;
+    deliveries?: number;
+    unitPricePaise?: number;
+    linePaise: number;
+    effectiveFrom?: string;
+    message?: string | null;
+  }>;
+  subscriptionTotalPaise: number;
+  oneTimeTotalPaise: number;
+  rechargeTotalPaise: number;
+  discountPaise: number;
+  bonusPaise: number;
+  payablePaise: number;
+  walletCreditPaise: number;
+  nudges: CartPreviewNudge[];
+}
+
+export interface PendingCheckout {
+  paymentId: number | string;
+  orderId: string;
+  amountPaise: number;
+  createdAt: string;
 }
 
 export interface Subscription {

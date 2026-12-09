@@ -1,5 +1,6 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { CartItem } from '../../Screens/Utils/Types';
+import { Storage } from '../Storage';
 
 interface CartState {
   items: CartItem[];
@@ -8,7 +9,7 @@ interface CartState {
 }
 
 const initialState: CartState = {
-  items: [],
+  items: Storage.getCart(),
   appliedCoupon: null,
   discountAmount: 0,
 };
@@ -23,13 +24,16 @@ const cartSlice = createSlice({
           i.product.id === action.payload.product.id &&
           i.orderType === action.payload.orderType &&
           i.frequency === action.payload.frequency &&
-          i.duration === action.payload.duration,
+          i.planDays === action.payload.planDays &&
+          JSON.stringify(i.weekdays ?? []) ===
+            JSON.stringify(action.payload.weekdays ?? []),
       );
       if (existing) {
         existing.quantity += action.payload.quantity;
       } else {
         state.items.push(action.payload);
       }
+      Storage.setCart(state.items);
     },
     updateCartQuantity: (
       state,
@@ -44,9 +48,11 @@ const cartSlice = createSlice({
       } else {
         item.quantity = action.payload.quantity;
       }
+      Storage.setCart(state.items);
     },
     removeFromCart: (state, action: PayloadAction<string>) => {
       state.items = state.items.filter(i => i.id !== action.payload);
+      Storage.setCart(state.items);
     },
     applyCoupon: (
       state,
@@ -63,6 +69,7 @@ const cartSlice = createSlice({
       state.items = [];
       state.appliedCoupon = null;
       state.discountAmount = 0;
+      Storage.setCart([]);
     },
   },
 });

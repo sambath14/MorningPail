@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -17,24 +17,51 @@ import { addToCart } from '../../../Hooks/Redux/Cart';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
 import { HS, MS, Toast, VS } from '../../Utils/Constants';
 import {
-  RootStackParamList,
-  SubscriptionDuration,
-  SubscriptionFrequency,
-} from '../../Utils/Types';
+  calculateLineTotalPaise,
+  countDeliveries,
+  formatRupeesFromPaise,
+  PlanFrequency,
+} from '../../Utils/Pricing';
+import { RootStackParamList, SubscriptionDuration } from '../../Utils/Types';
 
-const DEFAULT_FREQUENCIES: SubscriptionFrequency[] = [
-  'Daily',
-  'Alternate',
-  'Weekdays',
-  'Weekends',
+const FREQ_LABELS: Record<PlanFrequency, string> = {
+  daily: 'Daily',
+  alternate: 'Alternate days',
+  weekdays: 'Chosen weekdays',
+};
+
+const WEEKDAY_CHIPS = [
+  { id: 1, label: 'M' },
+  { id: 2, label: 'T' },
+  { id: 3, label: 'W' },
+  { id: 4, label: 'T' },
+  { id: 5, label: 'F' },
+  { id: 6, label: 'S' },
+  { id: 7, label: 'S' },
 ];
 
-const DEFAULT_DURATIONS: SubscriptionDuration[] = [
-  '1 week',
-  '2 weeks',
-  '1 month',
-  '3 months',
-];
+const formatPlanDaysLabel = (days: number): string => {
+  if (days === 7) {
+    return '1 week';
+  }
+  if (days === 14) {
+    return '2 weeks';
+  }
+  if (days === 28) {
+    return '4 weeks';
+  }
+  return `${days} days`;
+};
+
+const toDurationLabel = (days: number): SubscriptionDuration => {
+  if (days === 7) {
+    return '1 week';
+  }
+  if (days === 14) {
+    return '2 weeks';
+  }
+  return '1 month';
+};
 
 const ProductDetails: React.FC = () => {
   const navigation =
@@ -43,35 +70,84 @@ const ProductDetails: React.FC = () => {
   const dispatch = useDispatch();
   const { product } = route.params;
 
-  const enabledFrequencies =
-    product.enabledFrequencies && product.enabledFrequencies.length > 0
-      ? product.enabledFrequencies
-      : DEFAULT_FREQUENCIES;
-  const enabledDurations =
-    product.enabledDurations && product.enabledDurations.length > 0
-      ? product.enabledDurations
-      : DEFAULT_DURATIONS;
+  const allowOneTime = product.allowOneTime !== false;
+  const allowSubscription =
+    product.allowSubscription !== undefined
+      ? product.allowSubscription
+      : product.subscribable;
+
+  const availableFrequencies: PlanFrequency[] = useMemo(() => {
+    if (
+      product.subscriptionFrequencies &&
+      product.subscriptionFrequencies.length > 0
+    ) {
+      return product.subscriptionFrequencies;
+    }
+    return allowSubscription ? ['daily', 'alternate'] : [];
+  }, [allowSubscription, product.subscriptionFrequencies]);
+
+  const availablePlanDays: number[] = useMemo(() => {
+    if (
+      product.subscriptionPlanDays &&
+      product.subscriptionPlanDays.length > 0
+    ) {
+      return product.subscriptionPlanDays;
+    }
+    return allowSubscription ? [7, 14, 28] : [];
+  }, [allowSubscription, product.subscriptionPlanDays]);
 
   const [orderType, setOrderType] = useState<'once' | 'subscribe'>(
-    product.subscribable ? 'subscribe' : 'once',
+    allowSubscription ? 'subscribe' : 'once',
   );
-  const [frequency, setFrequency] = useState<SubscriptionFrequency>(
-    enabledFrequencies[0],
+  const [frequency, setFrequency] = useState<PlanFrequency>(
+    availableFrequencies[0] ?? 'daily',
   );
-  const [duration, setDuration] = useState<SubscriptionDuration>(
-    enabledDurations[0],
+  const [planDays, setPlanDays] = useState<number>(
+    availablePlanDays[availablePlanDays.length - 1] ?? 28,
   );
+  const [weekdays, setWeekdays] = useState<number[]>([1, 3, 5]);
   const [quantity, setQuantity] = useState(1);
 
+  const unitPricePaise = product.pricePaise ?? product.price * 100;
+  const deliveries =
+    orderType === 'subscribe'
+      ? countDeliveries(frequency, planDays, weekdays)
+      : 1;
+  const lineTotalPaise = calculateLineTotalPaise(
+    unitPricePaise,
+    quantity,
+    deliveries,
+  );
+
+  const toggleWeekday = (dayId: number) => {
+    setWeekdays(prev => {
+      if (prev.includes(dayId)) {
+        return prev.length > 1 ? prev.filter(d => d !== dayId) : prev;
+      }
+      return [...prev, dayId].sort((a, b) => a - b);
+    });
+  };
+
   const handleAddToCart = () => {
+    if (orderType === 'subscribe' && frequency === 'weekdays' && weekdays.length === 0) {
+      Toast('Choose at least one weekday');
+      return;
+    }
+
     dispatch(
       addToCart({
-        id: `${product.id}_${orderType}_${frequency}_${duration}_${Date.now()}`,
+        id: `${product.id}_${orderType}_${frequency}_${planDays}_${Date.now()}`,
         product,
         quantity,
         orderType,
         frequency: orderType === 'subscribe' ? frequency : undefined,
-        duration: orderType === 'subscribe' ? duration : undefined,
+        duration:
+          orderType === 'subscribe' ? toDurationLabel(planDays) : undefined,
+        planDays: orderType === 'subscribe' ? planDays : undefined,
+        weekdays:
+          orderType === 'subscribe' && frequency === 'weekdays'
+            ? weekdays
+            : undefined,
       }),
     );
     Toast('Added to cart');
@@ -96,7 +172,7 @@ const ProductDetails: React.FC = () => {
         <Text style={styles.unit}>{product.unit}</Text>
 
         <View style={styles.priceRow}>
-          <Text style={styles.price}>₹{product.price}</Text>
+          <Text style={styles.price}>{formatRupeesFromPaise(unitPricePaise)}</Text>
           {product.mrp && product.mrp > product.price ? (
             <Text style={styles.mrp}>₹{product.mrp}</Text>
           ) : null}
@@ -106,27 +182,26 @@ const ProductDetails: React.FC = () => {
           <Text style={styles.desc}>{product.description}</Text>
         ) : null}
 
-        {/* Buy once | Subscribe */}
+        {/* Buy once | Subscribe tabs (or One-time purchase only) */}
         <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Delivery Plan</Text>
-          <View style={styles.toggleRow}>
-            <TouchableOpacity
-              style={[
-                styles.toggleBtn,
-                orderType === 'once' && styles.toggleBtnActive,
-              ]}
-              onPress={() => setOrderType('once')}
-            >
-              <Text
+          {allowSubscription && allowOneTime ? (
+            <View style={styles.toggleRow}>
+              <TouchableOpacity
                 style={[
-                  styles.toggleText,
-                  orderType === 'once' && styles.toggleTextActive,
+                  styles.toggleBtn,
+                  orderType === 'once' && styles.toggleBtnActive,
                 ]}
+                onPress={() => setOrderType('once')}
               >
-                Buy once
-              </Text>
-            </TouchableOpacity>
-            {product.subscribable ? (
+                <Text
+                  style={[
+                    styles.toggleText,
+                    orderType === 'once' && styles.toggleTextActive,
+                  ]}
+                >
+                  Buy once
+                </Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 style={[
                   styles.toggleBtn,
@@ -143,14 +218,18 @@ const ProductDetails: React.FC = () => {
                   Subscribe
                 </Text>
               </TouchableOpacity>
-            ) : null}
-          </View>
+            </View>
+          ) : (
+            <Text style={styles.onlyLabel}>
+              {allowSubscription ? 'Subscription plan' : 'One-time purchase only'}
+            </Text>
+          )}
 
-          {product.subscribable && orderType === 'subscribe' ? (
+          {orderType === 'subscribe' && allowSubscription ? (
             <>
-              <Text style={styles.subLabel}>Frequency</Text>
+              <Text style={styles.subLabel}>How often?</Text>
               <View style={styles.chipRow}>
-                {enabledFrequencies.map(freq => (
+                {availableFrequencies.map(freq => (
                   <TouchableOpacity
                     key={freq}
                     style={[
@@ -165,36 +244,84 @@ const ProductDetails: React.FC = () => {
                         frequency === freq && styles.chipTextActive,
                       ]}
                     >
-                      {freq}
+                      {FREQ_LABELS[freq] ?? freq}
                     </Text>
                   </TouchableOpacity>
                 ))}
               </View>
 
-              <Text style={styles.subLabel}>Duration</Text>
+              {frequency === 'weekdays' ? (
+                <>
+                  <Text style={styles.subLabel}>Select weekdays</Text>
+                  <View style={styles.weekdayRow}>
+                    {WEEKDAY_CHIPS.map(day => {
+                      const selected = weekdays.includes(day.id);
+                      return (
+                        <TouchableOpacity
+                          key={day.id}
+                          style={[
+                            styles.weekdayChip,
+                            selected && styles.weekdayChipActive,
+                          ]}
+                          onPress={() => toggleWeekday(day.id)}
+                        >
+                          <Text
+                            style={[
+                              styles.weekdayText,
+                              selected && styles.weekdayTextActive,
+                            ]}
+                          >
+                            {day.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </>
+              ) : null}
+
+              <Text style={styles.subLabel}>For how long?</Text>
               <View style={styles.chipRow}>
-                {enabledDurations.map(dur => (
+                {availablePlanDays.map(days => (
                   <TouchableOpacity
-                    key={dur}
+                    key={days}
                     style={[
                       styles.chip,
-                      duration === dur && styles.chipActive,
+                      planDays === days && styles.chipActive,
                     ]}
-                    onPress={() => setDuration(dur)}
+                    onPress={() => setPlanDays(days)}
                   >
                     <Text
                       style={[
                         styles.chipText,
-                        duration === dur && styles.chipTextActive,
+                        planDays === days && styles.chipTextActive,
                       ]}
                     >
-                      {dur}
+                      {formatPlanDaysLabel(days)}
                     </Text>
                   </TouchableOpacity>
                 ))}
               </View>
+
+              <Text style={styles.cutoffInfo}>
+                Starts tomorrow. Orders after 8:00 PM start the day after.
+              </Text>
+
+              <View style={styles.summaryBox}>
+                <Text style={styles.summaryLine}>
+                  {deliveries} deliveries × {formatRupeesFromPaise(unitPricePaise * quantity)} ={' '}
+                  {formatRupeesFromPaise(lineTotalPaise)}
+                </Text>
+                <Text style={styles.summaryNote}>
+                  Added to your wallet and deducted after each delivery
+                </Text>
+              </View>
             </>
-          ) : null}
+          ) : (
+            <Text style={styles.cutoffInfo}>
+              Delivery: tomorrow morning before 7:00 AM
+            </Text>
+          )}
         </View>
 
         {/* Quantity */}
@@ -210,7 +337,7 @@ const ProductDetails: React.FC = () => {
             <Text style={styles.qtyVal}>{quantity}</Text>
             <TouchableOpacity
               style={styles.qtyBtn}
-              onPress={() => setQuantity(q => q + 1)}
+              onPress={() => setQuantity(q => Math.min(10, q + 1))}
             >
               <Text style={styles.qtyBtnText}>+</Text>
             </TouchableOpacity>
@@ -220,7 +347,7 @@ const ProductDetails: React.FC = () => {
 
       <View style={styles.footer}>
         <CommonButton
-          title={`Add to Cart • ₹${product.price * quantity}`}
+          title={`Add to cart • ${formatRupeesFromPaise(lineTotalPaise)}`}
           onPress={handleAddToCart}
         />
       </View>
@@ -291,6 +418,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: LightTheme.outlineVariant,
   },
+  onlyLabel: {
+    fontFamily: Fonts.semiBold,
+    fontSize: MS(14),
+    color: LightTheme.onSurfaceVariant,
+  },
   sectionLabel: {
     fontFamily: Fonts.bold,
     fontSize: MS(15),
@@ -300,7 +432,6 @@ const styles = StyleSheet.create({
   toggleRow: {
     flexDirection: 'row',
     gap: HS(10),
-    marginTop: VS(10),
   },
   toggleBtn: {
     flex: 1,
@@ -356,6 +487,57 @@ const styles = StyleSheet.create({
   },
   chipTextActive: {
     color: LightTheme.onPrimary,
+  },
+  weekdayRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: HS(6),
+  },
+  weekdayChip: {
+    flex: 1,
+    height: MS(36),
+    borderRadius: MS(18),
+    borderWidth: 1,
+    borderColor: LightTheme.outlineVariant,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: LightTheme.surfaceLow,
+  },
+  weekdayChipActive: {
+    backgroundColor: LightTheme.primary,
+    borderColor: LightTheme.primary,
+  },
+  weekdayText: {
+    fontFamily: Fonts.semiBold,
+    fontSize: MS(12),
+    color: LightTheme.onSurface,
+  },
+  weekdayTextActive: {
+    color: LightTheme.onPrimary,
+  },
+  cutoffInfo: {
+    marginTop: VS(12),
+    fontFamily: Fonts.regular,
+    fontSize: MS(12),
+    color: LightTheme.onSurfaceVariant,
+  },
+  summaryBox: {
+    marginTop: VS(12),
+    backgroundColor: LightTheme.primarySoft,
+    borderRadius: MS(10),
+    padding: MS(12),
+  },
+  summaryLine: {
+    fontFamily: Fonts.bold,
+    fontSize: MS(14),
+    fontWeight: '700',
+    color: LightTheme.primary,
+  },
+  summaryNote: {
+    marginTop: VS(4),
+    fontFamily: Fonts.regular,
+    fontSize: MS(12),
+    color: LightTheme.onSurfaceVariant,
   },
   qtyRow: {
     marginTop: VS(18),

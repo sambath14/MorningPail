@@ -1,5 +1,11 @@
 import { MMKVStorage } from '../Screens/Utils/Constants';
-import { OfflineQueueAction, User, UserRole } from '../Screens/Utils/Types';
+import {
+  CartItem,
+  OfflineQueueAction,
+  PendingCheckout,
+  User,
+  UserRole,
+} from '../Screens/Utils/Types';
 
 const KEYS = {
   TOKEN: 'auth_token',
@@ -7,6 +13,8 @@ const KEYS = {
   ROLE: 'auth_role',
   RIDER_OFFLINE_QUEUE: 'rider_offline_queue',
   SERVER_TIME_OFFSET_MS: 'server_time_offset_ms',
+  CART_ITEMS: 'consumer_cart_items',
+  PENDING_CHECKOUT: 'consumer_pending_checkout',
 } as const;
 
 export const Storage = {
@@ -75,5 +83,41 @@ export const Storage = {
 
   setServerTimeOffset(offsetMs: number): void {
     MMKVStorage.set(KEYS.SERVER_TIME_OFFSET_MS, offsetMs);
+  },
+
+  getCart(): CartItem[] {
+    const raw = MMKVStorage.getString(KEYS.CART_ITEMS);
+    if (!raw) {
+      return [];
+    }
+    try {
+      return JSON.parse(raw) as CartItem[];
+    } catch {
+      return [];
+    }
+  },
+
+  setCart(items: CartItem[]): void {
+    MMKVStorage.set(KEYS.CART_ITEMS, JSON.stringify(items));
+  },
+
+  getPendingCheckout(): PendingCheckout | null {
+    const raw = MMKVStorage.getString(KEYS.PENDING_CHECKOUT);
+    if (!raw) {
+      return null;
+    }
+    try {
+      return JSON.parse(raw) as PendingCheckout;
+    } catch {
+      return null;
+    }
+  },
+
+  setPendingCheckout(pending: PendingCheckout): void {
+    MMKVStorage.set(KEYS.PENDING_CHECKOUT, JSON.stringify(pending));
+  },
+
+  clearPendingCheckout(): void {
+    MMKVStorage.remove(KEYS.PENDING_CHECKOUT);
   },
 };

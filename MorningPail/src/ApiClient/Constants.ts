@@ -11,8 +11,12 @@ export const ENDPOINTS = {
   AUTH_VERIFY_OTP: '/auth/verify-otp',
   PROFILE: '/auth/me',
   PRODUCTS: '/products',
+  HOME: '/home',
+  CART_PREVIEW: '/cart/preview',
   CART_CHECKOUT: '/checkout/create-order',
   PAYMENT_VERIFY: '/checkout/verify',
+  CHECKOUT_STATUS: (paymentId: string | number) =>
+    `/checkout/status/${paymentId}`,
   SUBSCRIPTIONS: '/subscriptions',
   SUBSCRIPTION_SKIP: (id: string) => `/subscriptions/${id}/skip`,
   SUBSCRIPTION_PAUSE: (id: string) => `/subscriptions/${id}/pause`,
