@@ -29,10 +29,14 @@ export function Login() {
 
     setLoading(true);
     try {
-      const res = await post<LoginResponse>(CRM_ENDPOINTS.AUTH_LOGIN, {
-        email: email.trim(),
-        password,
-      });
+      const res = await post<LoginResponse>(
+        CRM_ENDPOINTS.AUTH_LOGIN,
+        {
+          email: email.trim(),
+          password,
+        },
+        { timeout: 60000 },
+      );
       const token = res.token || res.accessToken;
       if (!token) {
         throw new Error('No token returned from server');
@@ -126,6 +130,12 @@ export function Login() {
           >
             {loading ? 'Signing in...' : 'Sign In'}
           </button>
+
+          {loading && (
+            <p className="text-center text-xs font-medium text-ink-muted">
+              Server is waking up, please wait
+            </p>
+          )}
         </form>
       </div>
     </div>
