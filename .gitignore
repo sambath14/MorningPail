@@ -55,3 +55,7 @@ pnpm-debug.log*
 **/.bundle/
 **/vendor/bundle/
 **/*.save
+.neon
+node_modules/
+
+test-artifacts/
