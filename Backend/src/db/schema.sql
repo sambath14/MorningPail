@@ -200,3 +200,26 @@ CREATE TABLE IF NOT EXISTS job_runs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (job, run_date)
 );
+
+CREATE TABLE IF NOT EXISTS complaints (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id),
+  role TEXT NOT NULL CHECK (role IN ('customer', 'rider')),
+  type TEXT NOT NULL,
+  text TEXT NOT NULL,
+  image_url TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+  admin_message TEXT,
+  refund_amount_paise INTEGER,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  resolved_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  read BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

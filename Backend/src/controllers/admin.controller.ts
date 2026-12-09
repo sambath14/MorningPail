@@ -165,7 +165,11 @@ export const listPayments = asyncHandler(async (req: Request, res: Response) => 
 
 export const getSettings = asyncHandler(async (_req: Request, res: Response) => {
   const settings = await settingsService.getSettings();
-  sendSuccess(res, settings, 'Settings fetched');
+  sendSuccess(res, {
+    ...settings,
+    orderCutoff: settings.order_cutoff_ist,
+    riderLockout: settings.rider_lockout_ist,
+  }, 'Settings fetched');
 });
 
 export const putSettings = asyncHandler(async (req: Request, res: Response) => {
@@ -173,5 +177,79 @@ export const putSettings = asyncHandler(async (req: Request, res: Response) => {
     order_cutoff_ist: req.body.order_cutoff_ist ?? req.body.order_cutoff ?? req.body.orderCutoff,
     rider_lockout_ist: req.body.rider_lockout_ist ?? req.body.rider_lockout ?? req.body.riderLockout,
   });
-  sendSuccess(res, updated, 'Settings updated');
+  sendSuccess(res, {
+    ...updated,
+    orderCutoff: updated.order_cutoff_ist,
+    riderLockout: updated.rider_lockout_ist,
+  }, 'Settings updated');
+});
+
+export const getCustomerLedger = asyncHandler(async (req: Request, res: Response) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const result = await adminService.getCustomerLedgerAdmin(req.params.id as string, page, limit);
+  sendSuccess(res, result.items, 'Customer ledger fetched', 200, {
+    page: result.page,
+    limit: result.limit,
+    total: result.total,
+  });
+});
+
+export const getCustomerPayments = asyncHandler(async (req: Request, res: Response) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const result = await adminService.getCustomerPaymentsAdmin(req.params.id as string, page, limit);
+  sendSuccess(res, result.items, 'Customer payments fetched', 200, {
+    page: result.page,
+    limit: result.limit,
+    total: result.total,
+  });
+});
+
+export const listSubscriptions = asyncHandler(async (req: Request, res: Response) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const search = req.query.search as string | undefined;
+  const status = req.query.status as string | undefined;
+  const frequency = req.query.frequency as string | undefined;
+  const result = await adminService.listSubscriptionsAdmin(page, limit, search, status, frequency);
+  sendSuccess(res, result.items, 'Subscriptions fetched', 200, {
+    page: result.page,
+    limit: result.limit,
+    total: result.total,
+  });
+});
+
+export const getSubscriptionDetails = asyncHandler(async (req: Request, res: Response) => {
+  const data = await adminService.getSubscriptionByIdAdmin(req.params.id as string);
+  sendSuccess(res, data, 'Subscription details fetched');
+});
+
+export const listComplaints = asyncHandler(async (req: Request, res: Response) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const role = req.query.role as string | undefined;
+  const status = req.query.status as string | undefined;
+  const result = await adminService.listComplaints(role, status, page, limit);
+  sendSuccess(res, result.items, 'Complaints fetched', 200, {
+    page: result.page,
+    limit: result.limit,
+    total: result.total,
+  });
+});
+
+export const getComplaintDetails = asyncHandler(async (req: Request, res: Response) => {
+  const data = await adminService.getComplaintById(req.params.id as string);
+  sendSuccess(res, data, 'Complaint details fetched');
+});
+
+export const resolveComplaint = asyncHandler(async (req: Request, res: Response) => {
+  const { message, refundAmountPaise } = req.body;
+  const data = await adminService.resolveComplaint(
+    req.params.id as string,
+    req.user!.id,
+    message,
+    refundAmountPaise
+  );
+  sendSuccess(res, data, 'Complaint resolved');
 });

@@ -4,6 +4,7 @@ import { addDaysIST, getISTDateString, isAfterCutoffIST } from '../utils/istTime
 import { getSetting } from '../repositories/settings.repo';
 import { isScheduledDeliveryDate, Frequency } from './subscription.service';
 import { OfferRow, toAdminOfferDto } from './offer.service';
+import { applyWalletEntry } from './wallet.service';
 
 export async function getDashboardStats() {
   const today = getISTDateString();
@@ -298,27 +299,81 @@ export async function assignRiderToCustomer(
 }
 
 export async function listRiders() {
-  const res = await query(
-    `SELECT r.id, r.name, r.phone, r.address, r.lat, r.lng, r.active, r.created_at,
-            COUNT(c.id)::int AS assigned_customers
+  const today = getISTDateString();
+  const res = await query<{
+    id: string;
+    name: string;
+    phone: string;
+    address: string | null;
+    lat: number | null;
+    lng: number | null;
+    active: boolean;
+    created_at: string;
+    customer_count: string;
+    delivered_count: string;
+    not_delivered_count: string;
+    pending_today: string;
+  }>(
+    `SELECT r.id, r.name, r.phone, r.address, r.lat, r.lng, r.active, r.created_at::text,
+            (SELECT COUNT(*) FROM users c WHERE c.assigned_rider_id = r.id AND c.role = 'customer') AS customer_count,
+            (SELECT COUNT(*) FROM deliveries d WHERE d.rider_id = r.id AND d.delivery_date = $1 AND d.status = 'delivered') AS delivered_count,
+            (SELECT COUNT(*) FROM deliveries d WHERE d.rider_id = r.id AND d.delivery_date = $1 AND d.status = 'not_delivered') AS not_delivered_count,
+            (SELECT COUNT(*) FROM deliveries d WHERE d.rider_id = r.id AND d.delivery_date = $1 AND d.status = 'pending') AS pending_today
      FROM users r
-     LEFT JOIN users c ON c.assigned_rider_id = r.id AND c.role = 'customer'
      WHERE r.role = 'rider'
-     GROUP BY r.id
-     ORDER BY r.name ASC`
+     ORDER BY r.name ASC`,
+    [today]
   );
-  return res.rows;
+  return res.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    phone: r.phone,
+    address: r.address,
+    lat: r.lat,
+    lng: r.lng,
+    active: r.active,
+    deliveredCount: Number(r.delivered_count),
+    notDeliveredCount: Number(r.not_delivered_count),
+    pendingToday: Number(r.pending_today),
+    customerCount: Number(r.customer_count),
+    activeSince: r.created_at,
+  }));
 }
 
 export async function getRiderDetails(riderId: string) {
-  const riderRes = await query(
-    `SELECT id, name, phone, address, lat, lng, active, created_at
-     FROM users WHERE id = $1 AND role = 'rider'`,
-    [riderId]
+  const today = getISTDateString();
+  const riderRes = await query<{
+    id: string;
+    name: string;
+    phone: string;
+    address: string | null;
+    lat: number | null;
+    lng: number | null;
+    active: boolean;
+    created_at: string;
+    delivered_count: string;
+    not_delivered_count: string;
+    pending_today: string;
+  }>(
+    `SELECT r.id, r.name, r.phone, r.address, r.lat, r.lng, r.active, r.created_at::text,
+            (SELECT COUNT(*) FROM deliveries d WHERE d.rider_id = r.id AND d.delivery_date = $2 AND d.status = 'delivered') AS delivered_count,
+            (SELECT COUNT(*) FROM deliveries d WHERE d.rider_id = r.id AND d.delivery_date = $2 AND d.status = 'not_delivered') AS not_delivered_count,
+            (SELECT COUNT(*) FROM deliveries d WHERE d.rider_id = r.id AND d.delivery_date = $2 AND d.status = 'pending') AS pending_today
+     FROM users r WHERE r.id = $1 AND r.role = 'rider'`,
+    [riderId, today]
   );
   if (riderRes.rows.length === 0) throw new AppError('Rider not found', 404);
+  const r = riderRes.rows[0];
 
-  const customersRes = await query(
+  const customersRes = await query<{
+    id: string;
+    name: string;
+    phone: string;
+    address: string | null;
+    lat: number | null;
+    lng: number | null;
+    route_order: number | null;
+  }>(
     `SELECT id, name, phone, address, lat, lng, route_order
      FROM users
      WHERE assigned_rider_id = $1 AND role = 'customer'
@@ -327,8 +382,27 @@ export async function getRiderDetails(riderId: string) {
   );
 
   return {
-    rider: riderRes.rows[0],
-    customers: customersRes.rows,
+    id: r.id,
+    name: r.name,
+    phone: r.phone,
+    address: r.address,
+    lat: r.lat,
+    lng: r.lng,
+    active: r.active,
+    deliveredCount: Number(r.delivered_count),
+    notDeliveredCount: Number(r.not_delivered_count),
+    pendingToday: Number(r.pending_today),
+    customerCount: customersRes.rows.length,
+    activeSince: r.created_at,
+    customers: customersRes.rows.map((c) => ({
+      id: c.id,
+      name: c.name,
+      phone: c.phone,
+      address: c.address,
+      lat: c.lat,
+      lng: c.lng,
+      routeOrder: c.route_order,
+    })),
   };
 }
 
@@ -492,4 +566,396 @@ export async function listPayments(page = 1, limit = 20, search?: string, status
     page,
     limit,
   };
+}
+
+export async function getCustomerLedgerAdmin(customerId: string, page = 1, limit = 20) {
+  const offset = (page - 1) * limit;
+  const [rowsRes, countRes] = await Promise.all([
+    query<{
+      id: string;
+      type: string;
+      source: string;
+      reason: string | null;
+      amount: number;
+      balance_after: number;
+      admin_name: string | null;
+      created_at: string;
+    }>(
+      `SELECT wl.id, wl.type, wl.source, wl.reason, wl.amount, wl.balance_after,
+              NULL::text AS admin_name, wl.created_at::text
+       FROM wallet_ledger wl
+       WHERE wl.customer_id = $1
+       ORDER BY wl.created_at DESC
+       LIMIT $2 OFFSET $3`,
+      [customerId, limit, offset]
+    ),
+    query<{ count: string }>(`SELECT COUNT(*) AS count FROM wallet_ledger WHERE customer_id = $1`, [customerId]),
+  ]);
+
+  return {
+    items: rowsRes.rows.map((r) => ({
+      id: r.id,
+      type: r.type,
+      source: r.source,
+      reason: r.reason,
+      amountPaise: Number(r.amount),
+      balanceAfterPaise: Number(r.balance_after),
+      adminName: r.admin_name,
+      createdAt: r.created_at,
+    })),
+    total: Number(countRes.rows[0].count),
+    page,
+    limit,
+  };
+}
+
+export async function getCustomerPaymentsAdmin(customerId: string, page = 1, limit = 20) {
+  const offset = (page - 1) * limit;
+  const [rowsRes, countRes] = await Promise.all([
+    query<{
+      id: string;
+      purpose: string;
+      method: string | null;
+      razorpay_payment_id: string | null;
+      status: string;
+      amount: number;
+      created_at: string;
+    }>(
+      `SELECT id, purpose, 'razorpay'::text AS method, razorpay_payment_id, status, amount, created_at::text
+       FROM payment_transactions
+       WHERE customer_id = $1
+       ORDER BY created_at DESC
+       LIMIT $2 OFFSET $3`,
+      [customerId, limit, offset]
+    ),
+    query<{ count: string }>(`SELECT COUNT(*) AS count FROM payment_transactions WHERE customer_id = $1`, [customerId]),
+  ]);
+
+  return {
+    items: rowsRes.rows.map((r) => ({
+      id: r.id,
+      purpose: r.purpose,
+      method: r.method,
+      razorpayPaymentId: r.razorpay_payment_id,
+      status: r.status,
+      amountPaise: Number(r.amount),
+      createdAt: r.created_at,
+    })),
+    total: Number(countRes.rows[0].count),
+    page,
+    limit,
+  };
+}
+
+export async function listSubscriptionsAdmin(
+  page = 1,
+  limit = 20,
+  search?: string,
+  status?: string,
+  frequency?: string
+) {
+  const offset = (page - 1) * limit;
+  const params: unknown[] = [];
+  const conditions: string[] = [];
+
+  if (status) {
+    params.push(status);
+    conditions.push(`s.status = $${params.length}`);
+  }
+  if (frequency) {
+    params.push(frequency);
+    conditions.push(`s.frequency = $${params.length}`);
+  }
+  if (search) {
+    params.push(`%${search}%`);
+    conditions.push(`(u.name ILIKE $${params.length} OR u.phone ILIKE $${params.length} OR p.name ILIKE $${params.length})`);
+  }
+
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const [rowsRes, countRes] = await Promise.all([
+    query<{
+      id: string;
+      customer_id: string;
+      customer_name: string;
+      product_id: string;
+      product_name: string;
+      unit: string;
+      quantity: number;
+      frequency: string;
+      plan_days: number;
+      unit_price: number;
+      status: string;
+      start_date: string;
+      end_date: string;
+    }>(
+      `SELECT s.id, s.customer_id, u.name AS customer_name, s.product_id,
+              p.name AS product_name, p.unit, s.quantity, s.frequency,
+              s.plan_days, s.unit_price, s.status,
+              s.start_date::text, s.end_date::text
+       FROM subscriptions s
+       JOIN users u ON u.id = s.customer_id
+       JOIN products p ON p.id = s.product_id
+       ${where}
+       ORDER BY s.created_at DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
+    ),
+    query<{ count: string }>(
+      `SELECT COUNT(*) AS count FROM subscriptions s JOIN users u ON u.id = s.customer_id JOIN products p ON p.id = s.product_id ${where}`,
+      params
+    ),
+  ]);
+
+  return {
+    items: rowsRes.rows.map((r) => ({
+      id: r.id,
+      customerId: r.customer_id,
+      customerName: r.customer_name,
+      productId: r.product_id,
+      productName: r.product_name,
+      unit: r.unit,
+      qty: r.quantity,
+      frequency: r.frequency,
+      planDays: r.plan_days,
+      pricePerDeliveryPaise: Number(r.unit_price),
+      status: r.status,
+      startDate: r.start_date,
+      endDate: r.end_date,
+    })),
+    total: Number(countRes.rows[0].count),
+    page,
+    limit,
+  };
+}
+
+export async function getSubscriptionByIdAdmin(id: string) {
+  const res = await query<{
+    id: string;
+    customer_id: string;
+    customer_name: string;
+    product_id: string;
+    product_name: string;
+    unit: string;
+    quantity: number;
+    frequency: string;
+    plan_days: number;
+    unit_price: number;
+    status: string;
+    start_date: string;
+    end_date: string;
+    pause_start: string | null;
+    pause_end: string | null;
+    wallet_balance: number;
+  }>(
+    `SELECT s.id, s.customer_id, u.name AS customer_name, s.product_id,
+            p.name AS product_name, p.unit, s.quantity, s.frequency,
+            s.plan_days, s.unit_price, s.status,
+            s.start_date::text, s.end_date::text,
+            s.pause_start::text, s.pause_end::text,
+            COALESCE(w.balance, 0) AS wallet_balance
+     FROM subscriptions s
+     JOIN users u ON u.id = s.customer_id
+     JOIN products p ON p.id = s.product_id
+     LEFT JOIN wallets w ON w.customer_id = s.customer_id
+     WHERE s.id = $1`,
+    [id]
+  );
+
+  if (res.rows.length === 0) {
+    throw new AppError('Subscription not found', 404, 'NOT_FOUND');
+  }
+  const r = res.rows[0];
+  const skipsRes = await query<{ skip_date: string }>(
+    `SELECT skip_date::text FROM subscription_skips WHERE subscription_id = $1 ORDER BY skip_date ASC`,
+    [id]
+  );
+  const perDeliveryPaise = Number(r.unit_price) * r.quantity;
+  const perDayPaise = r.frequency === 'alternate' ? Math.round(perDeliveryPaise / 2) : perDeliveryPaise;
+  const monthlyCostPaise = perDayPaise * 30;
+  const walletDaysOfCover = perDayPaise > 0 ? Math.floor(Number(r.wallet_balance) / perDayPaise) : 0;
+
+  return {
+    id: r.id,
+    customerId: r.customer_id,
+    customerName: r.customer_name,
+    items: [{ productId: r.product_id, productName: r.product_name, unit: r.unit, qty: r.quantity }],
+    schedule: { frequency: r.frequency, planDays: r.plan_days, startDate: r.start_date, endDate: r.end_date },
+    pauseRange: r.pause_start && r.pause_end ? { start: r.pause_start, end: r.pause_end } : null,
+    skippedDates: skipsRes.rows.map((s) => s.skip_date),
+    nextDeliveryDate: addDaysIST(getISTDateString(), 1),
+    perDeliveryPaise,
+    perDayPaise,
+    monthlyCostPaise,
+    walletDaysOfCover,
+    status: r.status,
+  };
+}
+
+function toComplaintDto(row: {
+  id: string;
+  user_id: string;
+  user_name: string;
+  user_phone: string | null;
+  role: string;
+  type: string;
+  text: string;
+  image_url: string | null;
+  status: string;
+  admin_message: string | null;
+  refund_amount_paise: number | null;
+  created_at: string;
+  resolved_at: string | null;
+}) {
+  return {
+    id: row.id,
+    role: row.role,
+    raisedBy: {
+      id: row.user_id,
+      name: row.user_name,
+      phone: row.user_phone ?? '',
+    },
+    type: row.type,
+    text: row.text,
+    imageUrl: row.image_url,
+    status: row.status,
+    adminMessage: row.admin_message,
+    refundAmountPaise: row.refund_amount_paise,
+    createdAt: row.created_at,
+    resolvedAt: row.resolved_at,
+  };
+}
+
+export async function listComplaints(role?: string, status?: string, page = 1, limit = 20) {
+  const offset = (page - 1) * limit;
+  const params: unknown[] = [];
+  const conditions: string[] = [];
+
+  if (role) {
+    params.push(role);
+    conditions.push(`c.role = $${params.length}`);
+  }
+  if (status) {
+    params.push(status);
+    conditions.push(`c.status = $${params.length}`);
+  }
+
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+  const [rowsRes, countRes] = await Promise.all([
+    query<{
+      id: string;
+      user_id: string;
+      user_name: string;
+      user_phone: string | null;
+      role: string;
+      type: string;
+      text: string;
+      image_url: string | null;
+      status: string;
+      admin_message: string | null;
+      refund_amount_paise: number | null;
+      created_at: string;
+      resolved_at: string | null;
+    }>(
+      `SELECT c.id, c.user_id, u.name AS user_name, u.phone AS user_phone,
+              c.role, c.type, c.text, c.image_url, c.status, c.admin_message,
+              c.refund_amount_paise, c.created_at::text, c.resolved_at::text
+       FROM complaints c
+       JOIN users u ON u.id = c.user_id
+       ${where}
+       ORDER BY c.created_at DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
+    ),
+    query<{ count: string }>(`SELECT COUNT(*) AS count FROM complaints c ${where}`, params),
+  ]);
+
+  return {
+    items: rowsRes.rows.map(toComplaintDto),
+    total: Number(countRes.rows[0].count),
+    page,
+    limit,
+  };
+}
+
+export async function getComplaintById(id: string) {
+  const res = await query<{
+    id: string;
+    user_id: string;
+    user_name: string;
+    user_phone: string | null;
+    role: string;
+    type: string;
+    text: string;
+    image_url: string | null;
+    status: string;
+    admin_message: string | null;
+    refund_amount_paise: number | null;
+    created_at: string;
+    resolved_at: string | null;
+  }>(
+    `SELECT c.id, c.user_id, u.name AS user_name, u.phone AS user_phone,
+            c.role, c.type, c.text, c.image_url, c.status, c.admin_message,
+            c.refund_amount_paise, c.created_at::text, c.resolved_at::text
+     FROM complaints c
+     JOIN users u ON u.id = c.user_id
+     WHERE c.id = $1`,
+    [id]
+  );
+
+  if (res.rows.length === 0) {
+    throw new AppError('Complaint not found', 404, 'NOT_FOUND');
+  }
+  return toComplaintDto(res.rows[0]);
+}
+
+export async function resolveComplaint(
+  id: string,
+  adminId: string,
+  message: string,
+  refundAmountPaise?: number
+) {
+  return withTransaction(async (client) => {
+    const existing = await client.query<{
+      id: string;
+      user_id: string;
+      role: string;
+      status: string;
+    }>(`SELECT id, user_id, role, status FROM complaints WHERE id = $1 FOR UPDATE`, [id]);
+
+    if (existing.rows.length === 0) {
+      throw new AppError('Complaint not found', 404, 'NOT_FOUND');
+    }
+    const c = existing.rows[0];
+    if (c.status === 'resolved') {
+      throw new AppError('Complaint already resolved', 409, 'ALREADY_RESOLVED');
+    }
+
+    if (refundAmountPaise && refundAmountPaise > 0) {
+      if (c.role !== 'customer') {
+        throw new AppError('Refunds are only supported for customer complaints', 400, 'VALIDATION_ERROR');
+      }
+      await applyWalletEntry({
+        customerId: c.user_id,
+        type: 'credit',
+        source: 'refund',
+        amount: refundAmountPaise,
+        reason: `Complaint refund: ${message}`,
+        idempotencyKey: `refund:${id}`,
+      });
+    }
+
+    await client.query(
+      `UPDATE complaints
+       SET status = 'resolved', admin_message = $1, refund_amount_paise = $2, resolved_at = now()
+       WHERE id = $3`,
+      [message, refundAmountPaise ?? null, id]
+    );
+
+    await client.query(
+      `INSERT INTO notifications (user_id, title, body) VALUES ($1, $2, $3)`,
+      [c.user_id, 'Complaint Resolved', message]
+    );
+
+    return getComplaintById(id);
+  });
 }

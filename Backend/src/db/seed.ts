@@ -205,6 +205,25 @@ async function seed() {
        ON CONFLICT (customer_id) DO NOTHING`,
       [customerIds[0], yesterday]
     );
+
+    const existingComplaints = await client.query<{ count: string }>(`SELECT COUNT(*) AS count FROM complaints`);
+    if (Number(existingComplaints.rows[0].count) === 0 && customerIds.length >= 3 && riderIds.length >= 2) {
+      const seedComplaints = [
+        [customerIds[0], 'customer', 'missing_item', 'Milk pouch was missing from today morning delivery.', 'open', null, null],
+        [customerIds[1], 'customer', 'quality', 'Curd seal looked slightly loose on arrival.', 'open', null, null],
+        [customerIds[2], 'customer', 'late_delivery', 'Delivery arrived after 7:30 AM.', 'resolved', 'Credited Rs 30 to wallet for inconvenience.', 3000],
+        [riderIds[0], 'rider', 'gate_locked', 'Building gate was locked at 6:15 AM, no response on call.', 'open', null, null],
+        [riderIds[1], 'rider', 'address_issue', 'Pin location is 200m away from actual apartment block.', 'open', null, null],
+      ] as const;
+
+      for (const [userId, role, type, text, status, adminMsg, refund] of seedComplaints) {
+        await client.query(
+          `INSERT INTO complaints (user_id, role, type, text, status, admin_message, refund_amount_paise, resolved_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $5 = 'resolved' THEN now() ELSE NULL END)`,
+          [userId, role, type, text, status, adminMsg, refund]
+        );
+      }
+    }
   });
 
   console.log('Seed completed successfully');

@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "seed": "tsx src/db/seed.ts",
+    "migrate": "tsx src/db/migrate.ts",
     "db:schema": "tsx src/db/applySchema.ts",
     "db:reset": "tsx src/db/resetDb.ts",
     "test": "vitest run src/tests",

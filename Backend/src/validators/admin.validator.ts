@@ -62,10 +62,10 @@ export const createOfferSchema = z.object({
   totalLimit: z.number().int().positive().nullable().optional(),
   total_limit: z.number().int().positive().nullable().optional(),
   active: z.boolean().default(true),
-  startsAt: z.string().datetime().nullable().optional(),
-  valid_from: z.string().datetime().nullable().optional(),
-  endsAt: z.string().datetime().nullable().optional(),
-  valid_until: z.string().datetime().nullable().optional(),
+  startsAt: z.string().datetime({ offset: true }).nullable().optional(),
+  valid_from: z.string().datetime({ offset: true }).nullable().optional(),
+  endsAt: z.string().datetime({ offset: true }).nullable().optional(),
+  valid_until: z.string().datetime({ offset: true }).nullable().optional(),
 });
 
 export const updateOfferSchema = createOfferSchema.partial();
@@ -77,4 +77,9 @@ export const putSettingsSchema = z.object({
   rider_lockout: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   orderCutoff: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   riderLockout: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+});
+
+export const resolveComplaintSchema = z.object({
+  message: z.string().min(1, 'Message is required'),
+  refundAmountPaise: z.number().int().min(0).optional(),
 });
