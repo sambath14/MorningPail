@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 const DEV_HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
 
 export const BASE_URL = __DEV__
-  ? `http://${DEV_HOST}:5000/api`
+  ? `http://${DEV_HOST}:8000/api`
   : 'https://api.morningpail.in/api';
 
 export const ENDPOINTS = {

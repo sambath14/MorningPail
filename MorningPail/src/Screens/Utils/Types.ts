@@ -37,6 +37,8 @@ export interface Product {
   imageUrl?: string;
   description?: string;
   subscribable: boolean;
+  enabledFrequencies?: SubscriptionFrequency[];
+  enabledDurations?: SubscriptionDuration[];
   inStock: boolean;
   badge?: string;
 }

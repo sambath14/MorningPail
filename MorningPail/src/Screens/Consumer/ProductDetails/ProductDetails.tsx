@@ -22,14 +22,14 @@ import {
   SubscriptionFrequency,
 } from '../../Utils/Types';
 
-const FREQUENCIES: SubscriptionFrequency[] = [
+const DEFAULT_FREQUENCIES: SubscriptionFrequency[] = [
   'Daily',
   'Alternate',
   'Weekdays',
   'Weekends',
 ];
 
-const DURATIONS: SubscriptionDuration[] = [
+const DEFAULT_DURATIONS: SubscriptionDuration[] = [
   '1 week',
   '2 weeks',
   '1 month',
@@ -43,11 +43,24 @@ const ProductDetails: React.FC = () => {
   const dispatch = useDispatch();
   const { product } = route.params;
 
+  const enabledFrequencies =
+    product.enabledFrequencies && product.enabledFrequencies.length > 0
+      ? product.enabledFrequencies
+      : DEFAULT_FREQUENCIES;
+  const enabledDurations =
+    product.enabledDurations && product.enabledDurations.length > 0
+      ? product.enabledDurations
+      : DEFAULT_DURATIONS;
+
   const [orderType, setOrderType] = useState<'once' | 'subscribe'>(
     product.subscribable ? 'subscribe' : 'once',
   );
-  const [frequency, setFrequency] = useState<SubscriptionFrequency>('Daily');
-  const [duration, setDuration] = useState<SubscriptionDuration>('1 month');
+  const [frequency, setFrequency] = useState<SubscriptionFrequency>(
+    enabledFrequencies[0],
+  );
+  const [duration, setDuration] = useState<SubscriptionDuration>(
+    enabledDurations[0],
+  );
   const [quantity, setQuantity] = useState(1);
 
   const handleAddToCart = () => {
@@ -93,27 +106,27 @@ const ProductDetails: React.FC = () => {
           <Text style={styles.desc}>{product.description}</Text>
         ) : null}
 
-        {/* Once vs Subscribe */}
-        {product.subscribable ? (
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Delivery Plan</Text>
-            <View style={styles.toggleRow}>
-              <TouchableOpacity
+        {/* Buy once | Subscribe */}
+        <View style={styles.section}>
+          <Text style={styles.sectionLabel}>Delivery Plan</Text>
+          <View style={styles.toggleRow}>
+            <TouchableOpacity
+              style={[
+                styles.toggleBtn,
+                orderType === 'once' && styles.toggleBtnActive,
+              ]}
+              onPress={() => setOrderType('once')}
+            >
+              <Text
                 style={[
-                  styles.toggleBtn,
-                  orderType === 'once' && styles.toggleBtnActive,
+                  styles.toggleText,
+                  orderType === 'once' && styles.toggleTextActive,
                 ]}
-                onPress={() => setOrderType('once')}
               >
-                <Text
-                  style={[
-                    styles.toggleText,
-                    orderType === 'once' && styles.toggleTextActive,
-                  ]}
-                >
-                  Once
-                </Text>
-              </TouchableOpacity>
+                Buy once
+              </Text>
+            </TouchableOpacity>
+            {product.subscribable ? (
               <TouchableOpacity
                 style={[
                   styles.toggleBtn,
@@ -130,59 +143,59 @@ const ProductDetails: React.FC = () => {
                   Subscribe
                 </Text>
               </TouchableOpacity>
-            </View>
-
-            {orderType === 'subscribe' ? (
-              <>
-                <Text style={styles.subLabel}>Frequency</Text>
-                <View style={styles.chipRow}>
-                  {FREQUENCIES.map(freq => (
-                    <TouchableOpacity
-                      key={freq}
-                      style={[
-                        styles.chip,
-                        frequency === freq && styles.chipActive,
-                      ]}
-                      onPress={() => setFrequency(freq)}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          frequency === freq && styles.chipTextActive,
-                        ]}
-                      >
-                        {freq}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <Text style={styles.subLabel}>Duration</Text>
-                <View style={styles.chipRow}>
-                  {DURATIONS.map(dur => (
-                    <TouchableOpacity
-                      key={dur}
-                      style={[
-                        styles.chip,
-                        duration === dur && styles.chipActive,
-                      ]}
-                      onPress={() => setDuration(dur)}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          duration === dur && styles.chipTextActive,
-                        ]}
-                      >
-                        {dur}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </>
             ) : null}
           </View>
-        ) : null}
+
+          {product.subscribable && orderType === 'subscribe' ? (
+            <>
+              <Text style={styles.subLabel}>Frequency</Text>
+              <View style={styles.chipRow}>
+                {enabledFrequencies.map(freq => (
+                  <TouchableOpacity
+                    key={freq}
+                    style={[
+                      styles.chip,
+                      frequency === freq && styles.chipActive,
+                    ]}
+                    onPress={() => setFrequency(freq)}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        frequency === freq && styles.chipTextActive,
+                      ]}
+                    >
+                      {freq}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <Text style={styles.subLabel}>Duration</Text>
+              <View style={styles.chipRow}>
+                {enabledDurations.map(dur => (
+                  <TouchableOpacity
+                    key={dur}
+                    style={[
+                      styles.chip,
+                      duration === dur && styles.chipActive,
+                    ]}
+                    onPress={() => setDuration(dur)}
+                  >
+                    <Text
+                      style={[
+                        styles.chipText,
+                        duration === dur && styles.chipTextActive,
+                      ]}
+                    >
+                      {dur}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
+          ) : null}
+        </View>
 
         {/* Quantity */}
         <View style={styles.qtyRow}>

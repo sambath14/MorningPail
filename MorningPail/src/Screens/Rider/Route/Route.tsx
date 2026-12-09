@@ -244,7 +244,7 @@ const Route: React.FC = () => {
               <Text style={styles.customerName}>{stop.customerName}</Text>
               <Text style={styles.address}>{stop.address}</Text>
               <Text style={styles.itemsText}>
-                {stop.items
+                {(stop.items ?? [])
                   .map(i => `${i.quantity}× ${i.productName} (${i.unit})`)
                   .join(' • ')}
               </Text>

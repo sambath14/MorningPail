@@ -161,7 +161,7 @@ const Home: React.FC = () => {
     );
   };
 
-  const categories = Array.from(new Set(products.map(p => p.category)));
+  const categories = Array.from(new Set((products ?? []).map(p => p.category)));
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
