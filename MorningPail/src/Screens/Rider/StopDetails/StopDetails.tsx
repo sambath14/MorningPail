@@ -32,7 +32,7 @@ const StopDetails: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, 'StopDetails'>>();
-  const { stopId } = route.params;
+  const stopId = route.params?.stopId ?? '';
 
   const [reasonSheet, setReasonSheet] = useState(false);
   const [capturing, setCapturing] = useState(false);

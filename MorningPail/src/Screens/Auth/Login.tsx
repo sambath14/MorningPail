@@ -11,7 +11,7 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch } from 'react-redux';
-import { post } from '../../ApiClient/ApiClient';
+import { extractErrorMessage, post } from '../../ApiClient/ApiClient';
 import { ENDPOINTS } from '../../ApiClient/Constants';
 import CommonButton from '../../Components/CommonButton/CommonButton';
 import InputComponent from '../../Components/InputComponents/InputComponent';
@@ -31,22 +31,32 @@ const Login: React.FC = () => {
   const [otp, setOtp] = useState('123456');
   const [otpSent, setOtpSent] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const handleSendOtp = async () => {
     const cleaned = phone.replace(/\D/g, '');
     if (cleaned.length < 10) {
+      setErrorMsg('Please enter a valid 10-digit phone number');
       Toast('Please enter a valid 10-digit phone number');
       return;
     }
+    setErrorMsg(null);
     setLoading(true);
     try {
       await post(ENDPOINTS.AUTH_LOGIN, { phone: cleaned, role });
       setOtpSent(true);
       Toast('OTP sent (use 123456 for mock)');
-    } catch {
-      // Fallback for offline/dev mock
-      setOtpSent(true);
-      Toast('Mock OTP ready: 123456');
+    } catch (err) {
+      const hasResponse = Boolean((err as { response?: unknown })?.response);
+      if (hasResponse) {
+        const msg = extractErrorMessage(err);
+        setErrorMsg(msg);
+        Toast(msg);
+      } else {
+        // Fallback for offline/dev mock when server is not running
+        setOtpSent(true);
+        Toast('Mock OTP ready: 123456');
+      }
     } finally {
       setLoading(false);
     }
@@ -55,22 +65,32 @@ const Login: React.FC = () => {
   const handleVerifyOtp = async () => {
     const cleaned = phone.replace(/\D/g, '');
     if (otp.trim().length < 4) {
+      setErrorMsg('Enter the 6-digit OTP');
       Toast('Enter the 6-digit OTP');
       return;
     }
+    setErrorMsg(null);
     setLoading(true);
     try {
-      const res = await post<{ token: string; user: User }>(
+      const res = await post<{ token?: string; user?: User }>(
         ENDPOINTS.AUTH_VERIFY_OTP,
         { phone: cleaned, otp: otp.trim(), role },
       );
+      if (!res?.token || !res?.user) {
+        throw new Error('Invalid server response');
+      }
       dispatch(setCredentials({ token: res.token, user: res.user, role }));
       navigation.reset({
         index: 0,
         routes: [{ name: role === 'rider' ? 'RiderRoute' : 'ConsumerTabs' }],
       });
-    } catch {
-      if (otp.trim() === '123456') {
+    } catch (err) {
+      const hasResponse = Boolean((err as { response?: unknown })?.response);
+      if (hasResponse) {
+        const msg = extractErrorMessage(err);
+        setErrorMsg(msg);
+        Toast(msg);
+      } else if (otp.trim() === '123456') {
         const mockUser: User = {
           id: `${role}_${cleaned}`,
           name: role === 'rider' ? 'Ramesh Kumar' : 'Ananya Sharma',
@@ -95,7 +115,9 @@ const Login: React.FC = () => {
           routes: [{ name: role === 'rider' ? 'RiderRoute' : 'ConsumerTabs' }],
         });
       } else {
-        Toast('Invalid OTP. Use 123456 for mock login.');
+        const msg = 'Invalid OTP. Use 123456 for mock login.';
+        setErrorMsg(msg);
+        Toast(msg);
       }
     } finally {
       setLoading(false);
@@ -141,6 +163,9 @@ const Login: React.FC = () => {
             />
           ) : null}
 
+          {errorMsg ? (
+            <Text style={styles.errorText}>{errorMsg}</Text>
+          ) : null}
           <CommonButton
             title={otpSent ? 'Verify & Continue' : 'Send OTP'}
             onPress={otpSent ? handleVerifyOtp : handleSendOtp}
@@ -213,6 +238,12 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.medium,
     fontSize: MS(12),
     color: LightTheme.onSurfaceVariant,
+  },
+  errorText: {
+    marginBottom: VS(8),
+    fontFamily: Fonts.medium,
+    fontSize: MS(13),
+    color: LightTheme.error,
   },
 });
 

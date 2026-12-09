@@ -4,7 +4,7 @@ const DEV_HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
 
 const HOSTED_URL = 'https://morningpail.onrender.com/api';
 const LOCAL_URL = `http://${DEV_HOST}:8000/api`;
-const USE_HOSTED = true; // set false only when testing against a local server
+const USE_HOSTED = false; // set true to test against hosted Render backend in dev
 
 export const BASE_URL = __DEV__ && !USE_HOSTED ? LOCAL_URL : HOSTED_URL;
 

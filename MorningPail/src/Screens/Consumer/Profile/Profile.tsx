@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
-import { put } from '../../../ApiClient/ApiClient';
+import { extractErrorMessage, put } from '../../../ApiClient/ApiClient';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
 import CommonButton from '../../../Components/CommonButton/CommonButton';
 import Header from '../../../Components/Header/Header';
@@ -43,13 +43,13 @@ const Profile: React.FC = () => {
     };
     try {
       await put(ENDPOINTS.PROFILE, updated);
-    } catch {
-      // Optimistic local save
+      dispatch(updateUser(updated));
+      Toast('Profile updated');
+    } catch (err) {
+      Alert.alert('Save failed', extractErrorMessage(err));
     } finally {
       setSaving(false);
     }
-    dispatch(updateUser(updated));
-    Toast('Profile updated');
   };
 
   return (

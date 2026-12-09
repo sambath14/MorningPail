@@ -19,7 +19,11 @@ const PhotoConfirm: React.FC = () => {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route =
     useRoute<RouteProp<{ PhotoConfirm: PhotoConfirmRouteParams }, 'PhotoConfirm'>>();
-  const { stopId, photoUri, latitude, longitude, gpsTime } = route.params;
+  const stopId = route.params?.stopId ?? '';
+  const photoUri = route.params?.photoUri ?? '';
+  const latitude = route.params?.latitude;
+  const longitude = route.params?.longitude;
+  const gpsTime = route.params?.gpsTime;
   const submittedRef = useRef(false);
 
   const capturedTime = gpsTime ?? new Date().toISOString();

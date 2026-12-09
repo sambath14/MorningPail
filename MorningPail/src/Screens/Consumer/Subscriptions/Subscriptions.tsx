@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -9,138 +9,138 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { get } from '../../../ApiClient/ApiClient';
+import { extractErrorMessage, get } from '../../../ApiClient/ApiClient';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
 import EmptyState from '../../../Components/EmptyState/EmptyState';
+import ErrorState from '../../../Components/ErrorState/ErrorState';
 import Header from '../../../Components/Header/Header';
+import Loader from '../../../Components/Loader/Loader';
 import StatusBadge from '../../../Components/StatusBadge/StatusBadge';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
 import { HS, MS, VS } from '../../Utils/Constants';
 import { RootStackParamList, Subscription } from '../../Utils/Types';
-
-const MOCK_SUBSCRIPTIONS: Subscription[] = [
-  {
-    id: 'sub_1',
-    productId: 'prod_1',
-    productName: 'A2 Desi Cow Milk',
-    unit: '500 ml',
-    pricePerUnit: 42,
-    quantity: 2,
-    frequency: 'Daily',
-    duration: '1 month',
-    status: 'active',
-    nextDeliveryDate: 'Tomorrow, 6:15 AM',
-    skippedDates: [],
-  },
-  {
-    id: 'sub_2',
-    productId: 'prod_3',
-    productName: 'Malai Paneer',
-    unit: '200 g',
-    pricePerUnit: 95,
-    quantity: 1,
-    frequency: 'Alternate',
-    duration: '2 weeks',
-    status: 'paused',
-    nextDeliveryDate: 'Paused until Mon',
-    skippedDates: [],
-  },
-];
 
 const UPCOMING_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 const Subscriptions: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const [subscriptions, setSubscriptions] =
-    useState<Subscription[]>(MOCK_SUBSCRIPTIONS);
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadSubscriptions = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await get<Subscription[] | { items?: Subscription[] }>(
+        ENDPOINTS.SUBSCRIPTIONS,
+      );
+      const list = Array.isArray(data) ? data : data?.items ?? [];
+      setSubscriptions(Array.isArray(list) ? list : []);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const data = await get<Subscription[]>(ENDPOINTS.SUBSCRIPTIONS);
-        if (Array.isArray(data) && data.length > 0) {
-          setSubscriptions(data);
-        }
-      } catch {
-        // Keep mock subscriptions
-      }
-    };
-    load();
-  }, []);
+    loadSubscriptions();
+  }, [loadSubscriptions]);
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <Header title="Subscriptions" showConsumerActions />
+        <Loader message="Loading subscriptions..." />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <Header title="Subscriptions" showConsumerActions />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        {/* 7-Day Calendar Strip */}
-        <View style={styles.calendarCard}>
-          <Text style={styles.cardTitle}>This Week’s Delivery Calendar</Text>
-          <View style={styles.daysRow}>
-            {UPCOMING_DAYS.map((day, idx) => (
-              <View
-                key={day}
-                style={[styles.dayBox, idx === 0 && styles.dayBoxActive]}
-              >
-                <Text
-                  style={[styles.dayText, idx === 0 && styles.dayTextActive]}
-                >
-                  {day}
-                </Text>
+      {error ? (
+        <ErrorState message={error} onRetry={loadSubscriptions} />
+      ) : (
+        <ScrollView contentContainerStyle={styles.content}>
+          {/* 7-Day Calendar Strip */}
+          <View style={styles.calendarCard}>
+            <Text style={styles.cardTitle}>This Week’s Delivery Calendar</Text>
+            <View style={styles.daysRow}>
+              {UPCOMING_DAYS.map((day, idx) => (
                 <View
-                  style={[
-                    styles.dot,
-                    {
-                      backgroundColor:
-                        idx === 2 ? LightTheme.warning : LightTheme.success,
-                    },
-                  ]}
-                />
-              </View>
-            ))}
-          </View>
-        </View>
-
-        {subscriptions.length === 0 ? (
-          <EmptyState
-            title="No active subscriptions"
-            subtitle="Subscribe to daily milk or paneer from Home."
-          />
-        ) : (
-          subscriptions.map(sub => (
-            <TouchableOpacity
-              key={sub.id}
-              activeOpacity={0.85}
-              style={styles.subCard}
-              onPress={() =>
-                navigation.navigate('SubscriptionDetails', {
-                  subscriptionId: sub.id,
-                })
-              }
-            >
-              <View style={styles.subTop}>
-                <View>
-                  <Text style={styles.subName}>{sub.productName}</Text>
-                  <Text style={styles.subMeta}>
-                    {sub.quantity} × {sub.unit} • {sub.frequency} ({sub.duration})
+                  key={day}
+                  style={[styles.dayBox, idx === 0 && styles.dayBoxActive]}
+                >
+                  <Text
+                    style={[styles.dayText, idx === 0 && styles.dayTextActive]}
+                  >
+                    {day}
                   </Text>
+                  <View
+                    style={[
+                      styles.dot,
+                      {
+                        backgroundColor:
+                          idx === 2 ? LightTheme.warning : LightTheme.success,
+                      },
+                    ]}
+                  />
                 </View>
-                <StatusBadge
-                  label={sub.status.toUpperCase()}
-                  variant={sub.status === 'active' ? 'success' : 'warning'}
-                />
-              </View>
-              <View style={styles.subBottom}>
-                <Text style={styles.nextDate}>
-                  Next: {sub.nextDeliveryDate}
-                </Text>
-                <Text style={styles.manageText}>Manage →</Text>
-              </View>
-            </TouchableOpacity>
-          ))
-        )}
-      </ScrollView>
+              ))}
+            </View>
+          </View>
+
+          {subscriptions.length === 0 ? (
+            <EmptyState
+              title="No active subscriptions"
+              subtitle="Subscribe to daily milk or paneer from Home."
+            />
+          ) : (
+            subscriptions.map(sub => {
+              const status = sub?.status ?? 'active';
+              return (
+                <TouchableOpacity
+                  key={String(sub?.id ?? Math.random())}
+                  activeOpacity={0.85}
+                  style={styles.subCard}
+                  onPress={() =>
+                    sub?.id &&
+                    navigation.navigate('SubscriptionDetails', {
+                      subscriptionId: String(sub.id),
+                    })
+                  }
+                >
+                  <View style={styles.subTop}>
+                    <View>
+                      <Text style={styles.subName}>
+                        {sub?.productName ?? 'Subscription'}
+                      </Text>
+                      <Text style={styles.subMeta}>
+                        {sub?.quantity ?? 1} × {sub?.unit ?? ''} •{' '}
+                        {sub?.frequency ?? 'daily'} ({sub?.duration ?? 'plan'})
+                      </Text>
+                    </View>
+                    <StatusBadge
+                      label={status.toUpperCase()}
+                      variant={status === 'active' ? 'success' : 'warning'}
+                    />
+                  </View>
+                  <View style={styles.subBottom}>
+                    <Text style={styles.nextDate}>
+                      Next: {sub?.nextDeliveryDate ?? 'Tomorrow'}
+                    </Text>
+                    <Text style={styles.manageText}>Manage →</Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })
+          )}
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 };

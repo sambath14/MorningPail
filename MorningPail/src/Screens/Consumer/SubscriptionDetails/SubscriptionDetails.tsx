@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -9,7 +10,7 @@ import {
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { del, patch } from '../../../ApiClient/ApiClient';
+import { del, extractErrorMessage, patch } from '../../../ApiClient/ApiClient';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
 import CommonButton from '../../../Components/CommonButton/CommonButton';
 import Header from '../../../Components/Header/Header';
@@ -33,7 +34,7 @@ const SubscriptionDetails: React.FC = () => {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route =
     useRoute<RouteProp<RootStackParamList, 'SubscriptionDetails'>>();
-  const { subscriptionId } = route.params;
+  const subscriptionId = route.params?.subscriptionId ?? '';
 
   const [quantity, setQuantity] = useState(2);
   const [status, setStatus] = useState<'active' | 'paused' | 'cancelled'>(
@@ -43,26 +44,28 @@ const SubscriptionDetails: React.FC = () => {
 
   const handleQtyChange = async (nextQty: number) => {
     const safeQty = Math.max(1, nextQty);
+    const prevQty = quantity;
     setQuantity(safeQty);
     try {
       await patch(`${ENDPOINTS.SUBSCRIPTIONS}/${subscriptionId}`, {
         quantity: safeQty,
       });
-    } catch {
-      // Optimistic update
+      Toast(`Quantity updated to ${safeQty}`);
+    } catch (err) {
+      setQuantity(prevQty);
+      Alert.alert('Update failed', extractErrorMessage(err));
     }
-    Toast(`Quantity updated to ${safeQty}`);
   };
 
   const handleCancelSubscription = async () => {
     setCancelModal(false);
     try {
       await del(`${ENDPOINTS.SUBSCRIPTIONS}/${subscriptionId}`);
-    } catch {
-      // Optimistic update
+      setStatus('cancelled');
+      Toast('Subscription cancelled');
+    } catch (err) {
+      Alert.alert('Cancel failed', extractErrorMessage(err));
     }
-    setStatus('cancelled');
-    Toast('Subscription cancelled');
   };
 
   return (

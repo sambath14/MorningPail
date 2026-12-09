@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -8,7 +9,7 @@ import {
 } from 'react-native';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { post } from '../../../ApiClient/ApiClient';
+import { extractErrorMessage, post } from '../../../ApiClient/ApiClient';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
 import CommonButton from '../../../Components/CommonButton/CommonButton';
 import Header from '../../../Components/Header/Header';
@@ -31,7 +32,7 @@ const NEXT_10_DAYS = Array.from({ length: 10 }, (_, i) => {
 const SkipPause: React.FC = () => {
   const navigation = useNavigation();
   const route = useRoute<RouteProp<RootStackParamList, 'SkipPause'>>();
-  const { subscriptionId } = route.params;
+  const subscriptionId = route.params?.subscriptionId ?? '';
 
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -52,13 +53,13 @@ const SkipPause: React.FC = () => {
       await post(ENDPOINTS.SUBSCRIPTION_SKIP(subscriptionId), {
         dates: selectedDates,
       });
-    } catch {
-      // Optimistic fallback
+      Toast(`Skipped ${selectedDates.length} delivery date(s)`);
+      navigation.goBack();
+    } catch (err) {
+      Alert.alert('Skip failed', extractErrorMessage(err));
     } finally {
       setSaving(false);
     }
-    Toast(`Skipped ${selectedDates.length} delivery date(s)`);
-    navigation.goBack();
   };
 
   return (

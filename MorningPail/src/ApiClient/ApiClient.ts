@@ -25,6 +25,31 @@ api.interceptors.request.use(
   error => Promise.reject(error),
 );
 
+export const extractErrorMessage = (error: unknown): string => {
+  if (!error) {
+    return 'Something went wrong. Please try again.';
+  }
+  const err = error as {
+    message?: string;
+    code?: string;
+    response?: {
+      status?: number;
+      data?: { message?: string; error?: string };
+    };
+  };
+  const serverMsg = err?.response?.data?.message ?? err?.response?.data?.error;
+  if (serverMsg && typeof serverMsg === 'string') {
+    return serverMsg;
+  }
+  if (err?.code === 'ECONNABORTED') {
+    return 'Request timed out. Please try again.';
+  }
+  if (err?.message && typeof err.message === 'string') {
+    return err.message;
+  }
+  return 'Network error. Please check your connection.';
+};
+
 api.interceptors.response.use(
   response => response,
   async error => {
@@ -41,13 +66,11 @@ api.interceptors.response.use(
     }
 
     if (error?.response?.status === 401) {
-      // Clears auth token & user, NEVER clears rider offline queue
-      Storage.clearAuthStorage();
-      if (navigationRef.isReady()) {
-        navigationRef.reset({
-          index: 0,
-          routes: [{ name: 'RoleSelect' }],
-        });
+      const url = config?.url ?? '';
+      if (!url.includes('/auth/')) {
+        // Clears auth token & user, NEVER clears rider offline queue,
+        // and keeps user on current screen so error reason can be displayed
+        Storage.clearAuthStorage();
       }
     }
     return Promise.reject(error);

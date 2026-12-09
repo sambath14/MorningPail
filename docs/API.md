@@ -313,21 +313,50 @@ Returns:
 | `PRICE_CHANGED` | 409 | app total differs from the server total |
 | `LOCATION_REQUIRED` | 422 | no confirmed delivery location |
 
-## 3. Inventory of existing endpoints (backend agent: complete this section)
-
-Before the apps integrate, list EVERY endpoint that already exists, one row
-each, then add the request and response shape under the table. Mark which ones
-changed in section 2.
+## 3. Inventory of existing endpoints
 
 | Group | Method | Path | Auth | Notes |
 |---|---|---|---|---|
-| Auth | | `/auth/login`, `/auth/me` | | |
-| Admin dashboard and demand | | | admin | |
-| Admin customers, wallet adjust, location edit, rider assign | | | admin | |
-| Admin riders (add, assign, unassign, order) | | | admin | |
-| Admin payments, settings, support | | | admin | |
-| Customer subscriptions (list, skip, pause, qty, cancel) | | | customer | |
-| Customer wallet (balance, ledger), profile, notifications | | | customer | |
-| Customer orders, calendar, rewards, complaints | | | customer | |
-| Rider login, route, actions, complaints | | | rider | |
-| Webhooks and internal jobs (`/internal/jobs/tick`) | | | secret | |
+| Health | GET | `/health` | none | Root health check |
+| Auth | POST | `/api/auth/login` | none | OTP login (`phone`, `otp`, `role`) |
+| Auth | GET | `/api/auth/me` | bearer | Current user profile |
+| Auth | POST | `/api/admin/auth/login` | none | Admin email + password login |
+| Admin Dashboard | GET | `/api/admin/dashboard` | admin | Stats & today's rider routes |
+| Admin Demand | GET | `/api/admin/demand/tomorrow` | admin | Live pre-cutoff or locked post-cutoff |
+| Admin Customers | GET | `/api/admin/customers` | admin | Paginated list (`?page&limit&search`) |
+| Admin Customers | GET | `/api/admin/customers/:id` | admin | Customer details, wallet, subscriptions |
+| Admin Customers | POST | `/api/admin/customers/:id/wallet` | admin | Wallet credit/debit (`type`, `amount`, `reason`) |
+| Admin Customers | PATCH | `/api/admin/customers/:id/location` | admin | Update `address`, `lat`, `lng` |
+| Admin Customers | PATCH | `/api/admin/customers/:id/rider` | admin | Assign/unassign `riderId` |
+| Admin Riders | GET | `/api/admin/riders` | admin | Paginated list (`?page&limit&search`) |
+| Admin Riders | GET | `/api/admin/riders/:id` | admin | Rider details & assigned customers |
+| Admin Riders | POST | `/api/admin/riders` | admin | Add rider (`name`, `phone`, `address?`) |
+| Admin Riders | PATCH | `/api/admin/riders/:id/route-order` | admin | Update `customerIds[]` order |
+| Admin Products | GET | `/api/admin/products` | admin | List all products |
+| Admin Products | POST | `/api/admin/products` | admin | Create product (see 2.2) |
+| Admin Products | PATCH | `/api/admin/products/:id` | admin | Update product |
+| Admin Products | DELETE | `/api/admin/products/:id` | admin | Soft-delete/deactivate product |
+| Admin Offers | GET | `/api/admin/offers` | admin | List offers |
+| Admin Offers | POST | `/api/admin/offers` | admin | Create offer (see 2.3) |
+| Admin Offers | PATCH | `/api/admin/offers/:id` | admin | Update offer |
+| Admin Offers | DELETE | `/api/admin/offers/:id` | admin | Delete/deactivate offer |
+| Admin Payments | GET | `/api/admin/payments` | admin | Paginated payments (`?page&limit&status`) |
+| Admin Settings | GET | `/api/admin/settings` | admin | `{ order_cutoff_ist, rider_lockout_ist }` |
+| Admin Settings | PUT | `/api/admin/settings` | admin | Update cutoff/lockout `HH:mm` |
+| Customer Products | GET | `/api/products` | none | Active products |
+| Customer Offers | GET | `/api/offers` | none | Active offers |
+| Customer Streak | GET | `/api/streak` | customer | Delivery streak |
+| Customer Checkout | POST | `/api/checkout/create-order` | customer | Create Razorpay order |
+| Customer Checkout | POST | `/api/checkout/verify` | customer | Verify Razorpay payment |
+| Customer Wallet | GET | `/api/wallet` | customer | Wallet balance |
+| Customer Wallet | GET | `/api/wallet/ledger` | customer | Wallet transactions |
+| Customer Subscriptions | GET/POST | `/api/subscriptions` | customer | List / create subscription |
+| Customer Subscriptions | POST | `/api/subscriptions/:id/skip` | customer | Skip delivery date |
+| Customer Subscriptions | POST | `/api/subscriptions/:id/pause` | customer | Pause subscription |
+| Customer Subscriptions | POST | `/api/subscriptions/:id/cancel` | customer | Cancel subscription |
+| Customer Orders | GET | `/api/orders` | customer | List one-time orders |
+| Customer Orders | POST | `/api/orders/:id/cancel` | customer | Cancel before cutoff -> wallet refund |
+| Rider | GET | `/api/rider/route` | rider | Today's stops (lazy-created) |
+| Rider | POST | `/api/rider/sync` | rider | Idempotent stop action sync |
+| Webhooks / Jobs | POST | `/api/webhooks/razorpay` | hmac | Razorpay webhook |
+| Webhooks / Jobs | POST | `/api/internal/jobs/tick` | secret | `x-internal-secret` cron tick |

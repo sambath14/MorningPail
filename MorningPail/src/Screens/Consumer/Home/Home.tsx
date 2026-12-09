@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useDispatch, useSelector } from 'react-redux';
-import { get, post } from '../../../ApiClient/ApiClient';
+import { extractErrorMessage, get, post } from '../../../ApiClient/ApiClient';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
 import EmptyState from '../../../Components/EmptyState/EmptyState';
 import ErrorState from '../../../Components/ErrorState/ErrorState';
@@ -142,22 +142,30 @@ const Home: React.FC = () => {
       if (prodRes.status === 'fulfilled') {
         const val = prodRes.value;
         const list = Array.isArray(val) ? val : val?.data;
-        if (Array.isArray(list) && list.length > 0) {
+        if (Array.isArray(list)) {
           setProducts(
             list.map(p => ({
               ...p,
-              id: String(p.id),
-              price: p.price ?? Math.round((p.pricePaise ?? 0) / 100),
-              subscribable: p.allowSubscription ?? p.subscribable ?? false,
+              id: String(p?.id ?? ''),
+              name: p?.name ?? 'Product',
+              unit: p?.unit ?? '',
+              category: p?.category ?? 'Dairy',
+              price: p?.price ?? Math.round((p?.pricePaise ?? 0) / 100),
+              subscribable: Boolean(p?.allowSubscription ?? p?.subscribable),
             })),
           );
+        }
+      } else if (prodRes.status === 'rejected') {
+        const reason = prodRes.reason as { response?: unknown };
+        if (reason?.response) {
+          setError(extractErrorMessage(reason));
         }
       }
 
       if (homeRes.status === 'fulfilled') {
         const serverOffers =
           homeRes.value?.data?.offers ?? homeRes.value?.offers;
-        if (Array.isArray(serverOffers) && serverOffers.length > 0) {
+        if (Array.isArray(serverOffers)) {
           setOffers(serverOffers);
         }
       }

@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useDispatch } from 'react-redux';
 import CommonButton from '../../../Components/CommonButton/CommonButton';
+import ErrorState from '../../../Components/ErrorState/ErrorState';
 import Header from '../../../Components/Header/Header';
 import { addToCart } from '../../../Hooks/Redux/Cart';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
@@ -68,33 +69,33 @@ const ProductDetails: React.FC = () => {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, 'ProductDetails'>>();
   const dispatch = useDispatch();
-  const { product } = route.params;
+  const product = route.params?.product;
 
-  const allowOneTime = product.allowOneTime !== false;
+  const allowOneTime = product?.allowOneTime !== false;
   const allowSubscription =
-    product.allowSubscription !== undefined
+    product?.allowSubscription !== undefined
       ? product.allowSubscription
-      : product.subscribable;
+      : Boolean(product?.subscribable);
 
   const availableFrequencies: PlanFrequency[] = useMemo(() => {
     if (
-      product.subscriptionFrequencies &&
+      product?.subscriptionFrequencies &&
       product.subscriptionFrequencies.length > 0
     ) {
       return product.subscriptionFrequencies;
     }
     return allowSubscription ? ['daily', 'alternate'] : [];
-  }, [allowSubscription, product.subscriptionFrequencies]);
+  }, [allowSubscription, product?.subscriptionFrequencies]);
 
   const availablePlanDays: number[] = useMemo(() => {
     if (
-      product.subscriptionPlanDays &&
+      product?.subscriptionPlanDays &&
       product.subscriptionPlanDays.length > 0
     ) {
       return product.subscriptionPlanDays;
     }
     return allowSubscription ? [7, 14, 28] : [];
-  }, [allowSubscription, product.subscriptionPlanDays]);
+  }, [allowSubscription, product?.subscriptionPlanDays]);
 
   const [orderType, setOrderType] = useState<'once' | 'subscribe'>(
     allowSubscription ? 'subscribe' : 'once',
@@ -108,7 +109,19 @@ const ProductDetails: React.FC = () => {
   const [weekdays, setWeekdays] = useState<number[]>([1, 3, 5]);
   const [quantity, setQuantity] = useState(1);
 
-  const unitPricePaise = product.pricePaise ?? product.price * 100;
+  if (!product) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <Header title="Product Details" showBack />
+        <ErrorState
+          message="Product details could not be loaded."
+          onRetry={() => navigation.goBack()}
+        />
+      </SafeAreaView>
+    );
+  }
+
+  const unitPricePaise = product.pricePaise ?? (product.price ?? 0) * 100;
   const deliveries =
     orderType === 'subscribe'
       ? countDeliveries(frequency, planDays, weekdays)

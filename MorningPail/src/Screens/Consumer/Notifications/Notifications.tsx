@@ -1,70 +1,74 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { get } from '../../../ApiClient/ApiClient';
+import { extractErrorMessage, get } from '../../../ApiClient/ApiClient';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
 import EmptyState from '../../../Components/EmptyState/EmptyState';
+import ErrorState from '../../../Components/ErrorState/ErrorState';
 import Header from '../../../Components/Header/Header';
+import Loader from '../../../Components/Loader/Loader';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
 import { HS, MS, VS } from '../../Utils/Constants';
 import { NotificationItem } from '../../Utils/Types';
 
-const MOCK_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: 'n_1',
-    title: 'Delivered at 6:18 AM IST',
-    body: '2x A2 Desi Cow Milk was placed in your insulated bag.',
-    createdAt: 'Today, 6:18 AM',
-    read: false,
-    type: 'delivery',
-  },
-  {
-    id: 'n_2',
-    title: 'Low Wallet Balance',
-    body: 'Your wallet covers less than 2 days. Recharge to avoid missed deliveries.',
-    createdAt: 'Yesterday, 7:30 PM',
-    read: false,
-    type: 'wallet',
-  },
-];
-
 const Notifications: React.FC = () => {
-  const [items, setItems] = useState<NotificationItem[]>(MOCK_NOTIFICATIONS);
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadNotifications = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await get<
+        NotificationItem[] | { items?: NotificationItem[] }
+      >(ENDPOINTS.NOTIFICATIONS);
+      const list = Array.isArray(data) ? data : data?.items ?? [];
+      setItems(Array.isArray(list) ? list : []);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        const data = await get<NotificationItem[]>(ENDPOINTS.NOTIFICATIONS);
-        if (Array.isArray(data) && data.length > 0) {
-          setItems(data);
-        }
-      } catch {
-        // Keep mock notifications
-      }
-    };
-    load();
-  }, []);
+    loadNotifications();
+  }, [loadNotifications]);
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <Header title="Notifications" showBack />
+        <Loader message="Loading notifications..." />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <Header title="Notifications" showBack />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        {items.length === 0 ? (
-          <EmptyState title="No notifications yet" />
-        ) : (
-          items.map(item => (
-            <View
-              key={item.id}
-              style={[styles.card, !item.read && styles.unreadCard]}
-            >
-              <Text style={styles.title}>{item.title}</Text>
-              <Text style={styles.body}>{item.body}</Text>
-              <Text style={styles.time}>{item.createdAt}</Text>
-            </View>
-          ))
-        )}
-      </ScrollView>
+      {error ? (
+        <ErrorState message={error} onRetry={loadNotifications} />
+      ) : (
+        <ScrollView contentContainerStyle={styles.content}>
+          {items.length === 0 ? (
+            <EmptyState title="No notifications yet" />
+          ) : (
+            items.map(item => (
+              <View
+                key={String(item?.id ?? Math.random())}
+                style={[styles.card, !item?.read && styles.unreadCard]}
+              >
+                <Text style={styles.title}>{item?.title ?? 'Notification'}</Text>
+                <Text style={styles.body}>{item?.body ?? ''}</Text>
+                <Text style={styles.time}>{item?.createdAt ?? ''}</Text>
+              </View>
+            ))
+          )}
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 };
