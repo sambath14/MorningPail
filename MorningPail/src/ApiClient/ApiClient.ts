@@ -8,7 +8,7 @@ export const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
 const api = axios.create({
   baseURL: BASE_URL,
-  timeout: 15000,
+  timeout: 60000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -27,7 +27,19 @@ api.interceptors.request.use(
 
 api.interceptors.response.use(
   response => response,
-  error => {
+  async error => {
+    const config = error?.config as
+      | (AxiosRequestConfig & { _retried?: boolean })
+      | undefined;
+    const isGet = config?.method?.toLowerCase() === 'get';
+    const isNetworkOrTimeout =
+      !error?.response || error?.code === 'ECONNABORTED';
+
+    if (config && isGet && isNetworkOrTimeout && !config._retried) {
+      config._retried = true;
+      return api.request(config);
+    }
+
     if (error?.response?.status === 401) {
       // Clears auth token & user, NEVER clears rider offline queue
       Storage.clearAuthStorage();

@@ -2,9 +2,11 @@ import { Platform } from 'react-native';
 
 const DEV_HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
 
-export const BASE_URL = __DEV__
-  ? `http://${DEV_HOST}:8000/api`
-  : 'https://api.morningpail.in/api';
+const HOSTED_URL = 'https://morningpail.onrender.com/api';
+const LOCAL_URL = `http://${DEV_HOST}:8000/api`;
+const USE_HOSTED = true; // set false only when testing against a local server
+
+export const BASE_URL = __DEV__ && !USE_HOSTED ? LOCAL_URL : HOSTED_URL;
 
 export const ENDPOINTS = {
   AUTH_LOGIN: '/auth/login',

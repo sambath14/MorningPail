@@ -147,6 +147,11 @@ const Login: React.FC = () => {
             loading={loading}
             style={styles.submitBtn}
           />
+          {loading ? (
+            <Text style={styles.wakingText}>
+              Server is waking up, please wait
+            </Text>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -201,6 +206,13 @@ const styles = StyleSheet.create({
   },
   submitBtn: {
     marginTop: VS(8),
+  },
+  wakingText: {
+    marginTop: VS(10),
+    textAlign: 'center',
+    fontFamily: Fonts.medium,
+    fontSize: MS(12),
+    color: LightTheme.onSurfaceVariant,
   },
 });
 
