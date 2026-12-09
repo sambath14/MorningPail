@@ -34,15 +34,22 @@ export const ENDPOINTS = {
   CUSTOMER_CALENDAR: (month: string) => `/customer/calendar?month=${month}`,
   CUSTOMER_ORDERS: '/customer/orders',
   CUSTOMER_ORDER_CANCEL: (id: string) => `/customer/orders/${id}/cancel`,
+  CUSTOMER_BOTTLE_RETURNS: '/customer/bottle-returns',
   CUSTOMER_NOTIFICATIONS: '/customer/notifications',
   CUSTOMER_NOTIFICATIONS_READ: '/customer/notifications/read',
   CUSTOMER_COMPLAINTS: '/customer/complaints',
   RIDER_ROUTE: '/rider/route',
   RIDER_ROUTE_ORDER: '/rider/route/order',
+  RIDER_STOPS_REORDER: '/rider/stops/reorder',
+  RIDER_PROGRESS: '/rider/progress',
+  RIDER_PROFILE: '/rider/profile',
   RIDER_STOP_DELIVERED: (deliveryId: string) =>
     `/rider/stops/${deliveryId}/delivered`,
   RIDER_STOP_NOT_DELIVERED: (deliveryId: string) =>
     `/rider/stops/${deliveryId}/not-delivered`,
   RIDER_SYNC: '/rider/sync',
+  RIDER_BOTTLE_PICKUP: (stopId: string) => `/rider/stops/${stopId}/bottle-pickup`,
+  RIDER_BOTTLE_PICKUP_CONFIRM: (id: string) =>
+    `/rider/bottle-pickups/${id}/confirm`,
   RIDER_COMPLAINTS: '/rider/complaints',
 } as const;

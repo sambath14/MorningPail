@@ -10,12 +10,12 @@ import Rewards from '../../Screens/Consumer/Rewards/Rewards';
 import SkipPause from '../../Screens/Consumer/SkipPause/SkipPause';
 import SubscriptionDetails from '../../Screens/Consumer/SubscriptionDetails/SubscriptionDetails';
 import PhotoConfirm from '../../Screens/Rider/PhotoConfirm/PhotoConfirm';
-import Route from '../../Screens/Rider/Route/Route';
 import StopDetails from '../../Screens/Rider/StopDetails/StopDetails';
 import SplashScreen from '../../Screens/SplashScreen/SplashScreen';
 import IconGallery from '../../Screens/Dev/IconGallery';
 import { RootStackParamList } from '../../Screens/Utils/Types';
 import BottomNavigator from './BottomNavigator';
+import RiderBottomNavigator from './RiderBottomNavigator';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -40,7 +40,7 @@ const StackNavigator: React.FC = () => {
       <Stack.Screen name="Rewards" component={Rewards} />
 
       {/* Rider */}
-      <Stack.Screen name="RiderRoute" component={Route} />
+      <Stack.Screen name="RiderRoute" component={RiderBottomNavigator} />
       <Stack.Screen name="StopDetails" component={StopDetails} />
       <Stack.Screen name="PhotoConfirm" component={PhotoConfirm} />
 

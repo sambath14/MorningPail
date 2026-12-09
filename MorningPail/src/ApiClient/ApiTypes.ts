@@ -287,12 +287,31 @@ export interface ComplaintItem {
   createdAt: string;
 }
 
+export interface RiderPickupItem {
+  id: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string | null;
+  customerAddress: string | null;
+  stopSequence: number;
+  bottleCount: number;
+  notes: string | null;
+  status: string;
+  requestedAt: string;
+}
+
 export interface RiderStop {
   stopId: string;
   order: number;
+  stopSequence?: number;
   status: 'pending' | 'delivered' | 'not_delivered' | 'skipped';
+  rawStatus?: string;
   deliveredAt: string | null;
+  updatedAt?: string | null;
   notDeliveredReason: string | null;
+  reason?: string | null;
+  notes?: string | null;
+  proofOfDeliveryUrl?: string | null;
   customer: {
     name: string;
     phone: string | null;
@@ -307,18 +326,91 @@ export interface RiderStop {
     qty: number;
     source: 'subscription' | 'one_time';
   }>;
+  pendingBottleReturn?: {
+    id: string;
+    bottleCount: number;
+    status: string;
+  } | null;
 }
 
 export interface RiderRouteResponse {
   date: string;
+  startTimeIst?: string;
   lockoutTime: string;
+  deliveryWindow?: {
+    startTimeIst: string;
+    lockoutTimeIst: string;
+    remainingMinutes?: number;
+    isBeforeStart?: boolean;
+    isAfterLockout?: boolean;
+    serverTimeIst?: string;
+  };
+  overallSummary?: {
+    total: number;
+    delivered: number;
+    notDelivered: number;
+    pending: number;
+    pendingBottlePickups?: number;
+    pickedUpBottlesToday?: number;
+  };
   serverTime: string;
   loadSummary: Array<{
     productName: string;
     unit: string;
     totalQty: number;
+    totalCount?: number;
   }>;
   stops: RiderStop[];
+  pickups?: RiderPickupItem[];
+}
+
+export interface RiderProgressResponse {
+  milestones: Array<{
+    date: string;
+    deliveredCount: number;
+    pendingCount: number;
+    notDeliveredCount: number;
+    totalStops: number;
+    completedAtIst: string | null;
+    finishedEarly: boolean;
+    milestoneLabel: string;
+    milestoneTitle?: string;
+  }>;
+  streak: {
+    currentStreakDays: number;
+    bestStreakDays: number;
+    earlyFinishesCount: number;
+    lockoutTimeIst: string;
+    earlyThresholdMinutes: number;
+  };
+  streaks?: {
+    currentStreakDays: number;
+    bestStreakDays: number;
+    earlyFinishesCount: number;
+    lockoutTimeIst: string;
+    earlyThresholdMinutes: number;
+  };
+  leaderboard: Array<{
+    riderId: string;
+    riderName: string;
+    earlyFinishesCount: number;
+    currentStreakDays: number;
+    avgMinutesBeforeLockout: number;
+    rank: number;
+  }>;
+  currentRiderRank: number | null;
+}
+
+export interface RiderProfileResponse {
+  id: string;
+  role: 'rider';
+  name: string;
+  phone: string;
+  email: string | null;
+  vehicleNumber: string | null;
+  zone: string | null;
+  active: boolean;
+  createdAt: string;
 }
 
 export interface RiderActionResult {

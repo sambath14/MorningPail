@@ -278,10 +278,21 @@ const Cart: React.FC = () => {
         expectedPayablePaise: activeTotals.payablePaise,
         ...(offerCode ? { offerCode } : {}),
       };
-      const order = await post<CheckoutCreateOrderResponse>(
+      const order = await post<
+        CheckoutCreateOrderResponse & {
+          afterCutoff?: boolean;
+          effectiveDeliveryDate?: string;
+        }
+      >(
         ENDPOINTS.CHECKOUT_CREATE_ORDER,
         createPayload,
       );
+
+      if (order?.afterCutoff && order?.effectiveDeliveryDate) {
+        Toast(
+          `Order placed after cutoff time. Your order will be delivered on ${order.effectiveDeliveryDate}.`,
+        );
+      }
 
       Storage.setPendingCheckout({
         paymentId: order.paymentId,

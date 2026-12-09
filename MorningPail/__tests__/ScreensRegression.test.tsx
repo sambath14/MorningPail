@@ -13,6 +13,7 @@ import Subscriptions from '../src/Screens/Consumer/Subscriptions/Subscriptions';
 import Notifications from '../src/Screens/Consumer/Notifications/Notifications';
 import Cart from '../src/Screens/Consumer/Cart/Cart';
 import Wallet from '../src/Screens/Consumer/Wallet/Wallet';
+import Account from '../src/Screens/Consumer/Account/Account';
 import Route from '../src/Screens/Rider/Route/Route';
 import StopDetails from '../src/Screens/Rider/StopDetails/StopDetails';
 import PhotoConfirm from '../src/Screens/Rider/PhotoConfirm/PhotoConfirm';
@@ -445,6 +446,83 @@ describe('MorningPail screen regression suite', () => {
     expect(getAllText(photoTree)).toContain('Confirm Delivery Proof');
     await act(async () => {
       photoTree.unmount();
+    });
+  });
+
+  it('Account submits Return Empty Bottles request and refreshes list', async () => {
+    const getSpy = jest
+      .spyOn(ApiClient, 'get')
+      .mockResolvedValueOnce({ bottleReturns: [], pendingCount: 0, totalPendingBottles: 0 })
+      .mockResolvedValueOnce({
+        bottleReturns: [
+          {
+            id: 'br-1',
+            bottleCount: 3,
+            status: 'pending',
+            notes: 'Left at gate',
+            requestedAt: '2026-12-10T01:00:00.000Z',
+          },
+        ],
+        pendingCount: 1,
+        totalPendingBottles: 3,
+      });
+    const postSpy = jest.spyOn(ApiClient, 'post').mockResolvedValue({
+      id: 'br-1',
+      customerId: 'cust-1',
+      bottleCount: 3,
+      status: 'pending',
+      notes: 'Left at gate',
+      requestedAt: '2026-12-10T01:00:00.000Z',
+    });
+
+    const store = makeStore();
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = ReactTestRenderer.create(
+        <Provider store={store}>
+          <Account />
+        </Provider>,
+      );
+    });
+
+    const openBottleRow = tree.root
+      .findAllByType(TouchableOpacity)
+      .find((b) =>
+        b.findAllByType(Text).some((t) =>
+          String(t.props.children ?? '').includes('Return Empty Bottles'),
+        ),
+      );
+    expect(openBottleRow).toBeDefined();
+    await act(async () => {
+      openBottleRow!.props.onPress();
+    });
+
+    const inputs = tree.root.findAllByType(TextInput);
+    await act(async () => {
+      inputs[0].props.onChangeText('3');
+      inputs[1].props.onChangeText('Left at gate');
+    });
+
+    const submitBtn = tree.root
+      .findAllByType(TouchableOpacity)
+      .find((b) =>
+        b.findAllByType(Text).some((t) => t.props.children === 'Submit'),
+      );
+    expect(submitBtn).toBeDefined();
+
+    await act(async () => {
+      await submitBtn!.props.onPress();
+    });
+
+    expect(postSpy).toHaveBeenCalledWith('/customer/bottle-returns', {
+      bottleCount: 3,
+      notes: 'Left at gate',
+    });
+    expect(getSpy).toHaveBeenCalledTimes(2);
+    expect(getAllText(tree)).toContain('Return Empty Bottles (3 pending)');
+
+    await act(async () => {
+      tree.unmount();
     });
   });
 });

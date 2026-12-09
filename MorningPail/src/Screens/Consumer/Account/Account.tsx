@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -15,8 +17,10 @@ import Header from '../../../Components/Header/Header';
 import ConfirmModal from '../../../Components/Modals/ConfirmModal';
 import { logout } from '../../../Hooks/Redux/Auth';
 import { AppDispatch, RootState } from '../../../Hooks/Redux/Store';
+import { extractErrorMessage, get, post } from '../../../ApiClient/ApiClient';
+import { ENDPOINTS } from '../../../ApiClient/Constants';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
-import { HS, MS, VS } from '../../Utils/Constants';
+import { HS, MS, Toast, VS } from '../../Utils/Constants';
 import { RootStackParamList } from '../../Utils/Types';
 
 const Account: React.FC = () => {
@@ -25,6 +29,133 @@ const Account: React.FC = () => {
   const dispatch = useDispatch<AppDispatch>();
   const user = useSelector((state: RootState) => state.auth.user);
   const [logoutModal, setLogoutModal] = useState(false);
+  const [bottleModal, setBottleModal] = useState(false);
+  const [bottleCount, setBottleCount] = useState('1');
+  const [bottleNotes, setBottleNotes] = useState('');
+  const [bottleReturns, setBottleReturns] = useState<
+    Array<{
+      id: string;
+      bottleCount: number;
+      status: string;
+      notes?: string | null;
+      requestedAt?: string;
+    }>
+  >([]);
+  const [pendingBottles, setPendingBottles] = useState<number>(0);
+  const [submittingBottle, setSubmittingBottle] = useState(false);
+  const [bottleError, setBottleError] = useState<string | null>(null);
+
+  const loadBottleReturns = useCallback(async () => {
+    try {
+      const res = await get<
+        | Array<{
+            id: string;
+            bottleCount: number;
+            status: string;
+            notes?: string | null;
+            requestedAt?: string;
+          }>
+        | {
+            bottleReturns?: Array<{
+              id: string;
+              bottleCount: number;
+              status: string;
+              notes?: string | null;
+              requestedAt?: string;
+            }>;
+            data?: Array<{
+              id: string;
+              bottleCount: number;
+              status: string;
+              notes?: string | null;
+              requestedAt?: string;
+            }>;
+          }
+      >(ENDPOINTS.CUSTOMER_BOTTLE_RETURNS);
+      const list = Array.isArray(res)
+        ? res
+        : (res?.bottleReturns ?? res?.data ?? []);
+      const safeList = Array.isArray(list) ? list : [];
+      setBottleReturns(safeList);
+      const pending = safeList
+        .filter((r) => r?.status === 'pending')
+        .reduce((sum, r) => sum + (r?.bottleCount ?? 0), 0);
+      setPendingBottles(pending);
+    } catch {
+      // keep existing state on background fetch failure
+    }
+  }, []);
+
+  useEffect(() => {
+    loadBottleReturns();
+  }, [loadBottleReturns]);
+
+  const handleReturnBottle = async () => {
+    const trimmed = bottleCount.trim();
+    const count = trimmed ? Number(trimmed) : NaN;
+    if (!Number.isInteger(count) || count < 1) {
+      const msg = 'Enter a valid bottle count (at least 1)';
+      setBottleError(msg);
+      Toast(msg);
+      return;
+    }
+    setSubmittingBottle(true);
+    setBottleError(null);
+    try {
+      const res = await post<
+        | {
+            id?: string;
+            bottleCount?: number;
+            status?: string;
+            notes?: string | null;
+            requestedAt?: string;
+            bottleReturn?: {
+              id: string;
+              bottleCount: number;
+              status: string;
+              notes?: string | null;
+              requestedAt?: string;
+            };
+            data?: {
+              id: string;
+              bottleCount: number;
+              status: string;
+              notes?: string | null;
+              requestedAt?: string;
+            };
+          }
+        | undefined
+      >(ENDPOINTS.CUSTOMER_BOTTLE_RETURNS, {
+        bottleCount: count,
+        notes: bottleNotes.trim() || undefined,
+      });
+      const created = res?.bottleReturn ?? res?.data ?? res;
+      if (created?.id) {
+        setBottleReturns((prev) => [
+          {
+            id: created.id!,
+            bottleCount: created.bottleCount ?? count,
+            status: created.status ?? 'pending',
+            notes: created.notes ?? (bottleNotes.trim() || null),
+            requestedAt: created.requestedAt,
+          },
+          ...prev,
+        ]);
+      }
+      setPendingBottles((prev) => prev + count);
+      await loadBottleReturns();
+      setBottleModal(false);
+      setBottleCount('1');
+      setBottleNotes('');
+      Toast(`Bottle return request (${count}) submitted`);
+    } catch (err) {
+      const msg = extractErrorMessage(err);
+      setBottleError(msg);
+      Toast(msg);
+    } finally {
+      setSubmittingBottle(false);
+    }
+  };
 
   const handleLogout = () => {
     setLogoutModal(false);
@@ -47,6 +178,14 @@ const Account: React.FC = () => {
       icon: 'emoji_events',
       label: 'Rewards & Milestones',
       onPress: () => navigation.navigate('Rewards'),
+    },
+    {
+      icon: 'recycling',
+      label:
+        pendingBottles > 0
+          ? `Return Empty Bottles (${pendingBottles} pending)`
+          : 'Return Empty Bottles',
+      onPress: () => setBottleModal(true),
     },
   ];
 
@@ -108,6 +247,70 @@ const Account: React.FC = () => {
         onConfirm={handleLogout}
         onCancel={() => setLogoutModal(false)}
       />
+
+      <Modal visible={bottleModal} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Return Empty Bottles</Text>
+            <Text style={styles.modalLabel}>Number of Bottles</Text>
+            <TextInput
+              value={bottleCount}
+              onChangeText={setBottleCount}
+              keyboardType="number-pad"
+              style={styles.modalInput}
+              placeholder="e.g. 2"
+            />
+            <Text style={styles.modalLabel}>Note (optional)</Text>
+            <TextInput
+              value={bottleNotes}
+              onChangeText={setBottleNotes}
+              style={styles.modalInput}
+              placeholder="Left at gate"
+            />
+            {bottleError ? (
+              <Text style={styles.modalErrorText}>{bottleError}</Text>
+            ) : null}
+            {bottleReturns.length > 0 ? (
+              <View style={styles.historyBox}>
+                <Text style={styles.modalLabel}>Recent Requests</Text>
+                {bottleReturns.slice(0, 3).map((item) => (
+                  <View key={item.id} style={styles.historyRow}>
+                    <Text style={styles.historyText}>
+                      {item.bottleCount} bottle{item.bottleCount === 1 ? '' : 's'}
+                    </Text>
+                    <Text style={styles.historyStatus}>
+                      {(item.status ?? 'pending').toUpperCase()}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                onPress={() => {
+                  setBottleError(null);
+                  setBottleModal(false);
+                }}
+                style={styles.modalCancel}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleReturnBottle}
+                disabled={submittingBottle || !bottleCount.trim()}
+                style={[
+                  styles.modalConfirm,
+                  (submittingBottle || !bottleCount.trim()) && { opacity: 0.5 },
+                ]}
+              >
+                <Text style={styles.modalConfirmText}>
+                  {submittingBottle ? 'Submitting...' : 'Submit'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -194,6 +397,82 @@ const styles = StyleSheet.create({
     fontSize: MS(15),
     fontWeight: '700',
     color: LightTheme.error,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    padding: HS(20),
+  },
+  modalCard: {
+    backgroundColor: LightTheme.surface,
+    borderRadius: MS(14),
+    padding: HS(18),
+  },
+  modalTitle: {
+    fontFamily: Fonts.bold,
+    fontSize: MS(16),
+    color: LightTheme.onSurface,
+    marginBottom: VS(12),
+  },
+  modalLabel: {
+    fontFamily: Fonts.medium,
+    fontSize: MS(12),
+    color: LightTheme.outline,
+    marginBottom: VS(4),
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: LightTheme.outlineVariant,
+    borderRadius: MS(8),
+    paddingHorizontal: HS(12),
+    paddingVertical: VS(8),
+    marginBottom: VS(12),
+    fontFamily: Fonts.regular,
+    fontSize: MS(14),
+    color: LightTheme.onSurface,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: HS(10),
+  },
+  modalCancel: { paddingHorizontal: HS(14), paddingVertical: VS(8) },
+  modalCancelText: { fontFamily: Fonts.medium, fontSize: MS(14), color: LightTheme.outline },
+  modalConfirm: {
+    backgroundColor: LightTheme.primary,
+    paddingHorizontal: HS(16),
+    paddingVertical: VS(8),
+    borderRadius: MS(8),
+  },
+  modalConfirmText: { fontFamily: Fonts.semiBold, fontSize: MS(14), color: LightTheme.onPrimary },
+  modalErrorText: {
+    fontFamily: Fonts.medium,
+    fontSize: MS(12),
+    color: LightTheme.error,
+    marginBottom: VS(10),
+  },
+  historyBox: {
+    backgroundColor: LightTheme.surfaceVariant,
+    borderRadius: MS(8),
+    padding: HS(10),
+    marginBottom: VS(12),
+    gap: VS(4),
+  },
+  historyRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  historyText: {
+    fontFamily: Fonts.medium,
+    fontSize: MS(12),
+    color: LightTheme.onSurface,
+  },
+  historyStatus: {
+    fontFamily: Fonts.semiBold,
+    fontSize: MS(11),
+    color: LightTheme.primary,
   },
 });
 

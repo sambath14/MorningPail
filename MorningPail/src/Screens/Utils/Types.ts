@@ -72,6 +72,14 @@ export type RootStackParamList = {
 export type ConsumerTabParamList = {
   Home: undefined;
   Subscriptions: undefined;
+  Orders: undefined;
   Wallet: undefined;
   Account: undefined;
+};
+
+export type RiderTabParamList = {
+  Home: undefined;
+  Delivery: undefined;
+  Progress: undefined;
+  Profile: undefined;
 };

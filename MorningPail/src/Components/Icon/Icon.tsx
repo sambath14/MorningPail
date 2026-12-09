@@ -112,6 +112,9 @@ export const ICON_MAP: Record<string, LucideComponent> = {
   camera: Camera,
   wifi_off: WifiOff,
   help: HelpCircle,
+  local_shipping: Bike,
+  trending_up: Flame,
+  recycling: RefreshCw,
 };
 
 export interface IconProps {

@@ -3,6 +3,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import Icon from '../Icon/Icon';
 import Account from '../../Screens/Consumer/Account/Account';
 import Home from '../../Screens/Consumer/Home/Home';
+import Orders from '../../Screens/Consumer/Orders/Orders';
 import Subscriptions from '../../Screens/Consumer/Subscriptions/Subscriptions';
 import Wallet from '../../Screens/Consumer/Wallet/Wallet';
 import { Fonts, LightTheme } from '../../Screens/Utils/ColorFonts';
@@ -30,6 +31,7 @@ const BottomNavigator: React.FC = () => {
           const iconMap: Record<keyof ConsumerTabParamList, string> = {
             Home: 'home',
             Subscriptions: 'event_repeat',
+            Orders: 'receipt_long',
             Wallet: 'account_balance_wallet',
             Account: 'person',
           };
@@ -39,6 +41,7 @@ const BottomNavigator: React.FC = () => {
     >
       <Tab.Screen name="Home" component={Home} />
       <Tab.Screen name="Subscriptions" component={Subscriptions} />
+      <Tab.Screen name="Orders" component={Orders} />
       <Tab.Screen name="Wallet" component={Wallet} />
       <Tab.Screen name="Account" component={Account} />
     </Tab.Navigator>

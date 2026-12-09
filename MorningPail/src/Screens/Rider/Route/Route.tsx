@@ -284,6 +284,30 @@ const Route: React.FC = () => {
     .map(l => `${l.totalQty}× ${l.productName} (${l.unit})`)
     .join(' • ');
 
+  const startTimeIst =
+    routeData?.deliveryWindow?.startTimeIst ?? routeData?.startTimeIst ?? '05:00';
+  const lockoutTimeIst =
+    routeData?.deliveryWindow?.lockoutTimeIst ?? routeData?.lockoutTime ?? '10:00';
+
+  const nowISTHHMM = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date());
+  const isWithinWindow =
+    nowISTHHMM >= startTimeIst && nowISTHHMM <= lockoutTimeIst;
+
+  const handleConfirmBottlePickup = async (stopId: string) => {
+    try {
+      await post(ENDPOINTS.RIDER_BOTTLE_PICKUP(stopId));
+      Toast('Bottle pickup confirmed');
+      await loadRoute();
+    } catch {
+      Toast('Failed to confirm bottle pickup');
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <Header
@@ -354,22 +378,38 @@ const Route: React.FC = () => {
 
           <View style={styles.statusBanner}>
             <View style={styles.rowBetween}>
-              <Text style={styles.lockoutText}>{lockoutText}</Text>
+              <Text style={styles.lockoutText}>
+                Delivery window: {startTimeIst} – {lockoutTimeIst} IST · {lockoutText}
+              </Text>
               <View style={[styles.syncPill, { backgroundColor: syncChip.bg }]}>
                 <Text style={[styles.syncText, { color: syncChip.fg }]}>
                   {syncChip.label}
                 </Text>
               </View>
             </View>
+            {!isWithinWindow ? (
+              <Text style={[styles.lockoutText, { marginTop: VS(4), color: DarkTheme.error }]}>
+                Delivery actions are locked outside {startTimeIst} – {lockoutTimeIst} IST.
+              </Text>
+            ) : null}
           </View>
 
           <View style={styles.progressCard}>
             <Text style={styles.progressTitle}>
               {deliveredCount} / {stops.length} Stops Delivered
             </Text>
-            {loadSummaryText ? (
-              <Text style={styles.loadSummary}>Load: {loadSummaryText}</Text>
-            ) : null}
+            <Text style={[styles.loadSummary, { fontWeight: '700', marginTop: VS(6) }]}>
+              Today's Load / Products to Take:
+            </Text>
+            {(routeData?.loadSummary ?? []).length === 0 ? (
+              <Text style={styles.loadSummary}>No products to load</Text>
+            ) : (
+              (routeData?.loadSummary ?? []).map((item, idx) => (
+                <Text key={`${item.productName}-${idx}`} style={styles.loadSummary}>
+                  • {item.productName} ({item.unit}): {item.totalCount ?? item.totalQty}
+                </Text>
+              ))
+            )}
           </View>
 
           {stops.length === 0 ? (
@@ -408,6 +448,11 @@ const Route: React.FC = () => {
                         .map(i => `${i.qty}× ${i.productName} (${i.unit})`)
                         .join(' • ')}
                     </Text>
+                    {stop.pendingBottleReturn ? (
+                      <Text style={[styles.itemsText, { color: DarkTheme.warning, marginTop: VS(4) }]}>
+                        Collect Empty Bottles: {stop.pendingBottleReturn.bottleCount}
+                      </Text>
+                    ) : null}
                   </TouchableOpacity>
 
                   <View style={styles.stopActions}>
@@ -428,15 +473,28 @@ const Route: React.FC = () => {
                       />
                       <Text style={styles.navBtnText}>Navigate</Text>
                     </TouchableOpacity>
+                    {stop.pendingBottleReturn ? (
+                      <TouchableOpacity
+                        style={[styles.navBtn, { backgroundColor: DarkTheme.warningContainer }]}
+                        onPress={() => handleConfirmBottlePickup(stop.stopId)}
+                      >
+                        <Text style={[styles.navBtnText, { color: DarkTheme.onWarningContainer }]}>
+                          Pickup Bottles
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
                     <TouchableOpacity
-                      style={styles.openBtn}
+                      style={[styles.openBtn, !isWithinWindow && { opacity: 0.45 }]}
+                      disabled={!isWithinWindow}
                       onPress={() =>
                         navigation.navigate('StopDetails', {
                           stopId: stop.stopId,
                         })
                       }
                     >
-                      <Text style={styles.openBtnText}>Deliver / Update</Text>
+                      <Text style={styles.openBtnText}>
+                        {isWithinWindow ? 'Deliver / Update' : 'Outside Window'}
+                      </Text>
                     </TouchableOpacity>
                   </View>
                 </View>
