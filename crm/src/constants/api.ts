@@ -23,6 +23,8 @@ export const CRM_ENDPOINTS = {
   OFFERS: '/api/admin/offers',
   OFFER_BY_ID: (id: string) => `/api/admin/offers/${id}`,
   PAYMENTS: '/api/admin/payments',
+  ORDERS: '/api/admin/orders',
+  ORDER_DETAILS: (id: string) => `/api/admin/orders/${id}`,
   SUBSCRIPTIONS: '/api/admin/subscriptions',
   SUBSCRIPTION_DETAILS: (id: string) => `/api/admin/subscriptions/${id}`,
   SUPPORT: '/api/admin/complaints',

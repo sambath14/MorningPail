@@ -7,7 +7,8 @@ import type { SettingsData } from '../../types/api';
 
 export function Configure() {
   const [orderCutoff, setOrderCutoff] = useState('20:00');
-  const [riderLockout, setRiderLockout] = useState('07:00');
+  const [riderStartTime, setRiderStartTime] = useState('05:00');
+  const [riderLockout, setRiderLockout] = useState('10:00');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -17,10 +18,12 @@ export function Configure() {
     get<SettingsData>(CRM_ENDPOINTS.SETTINGS)
       .then((res) => {
         if (!active) return;
-        const cutoff = res?.orderCutoff ?? res?.order_cutoff_ist;
-        const lockout = res?.riderLockout ?? res?.rider_lockout_ist;
+        const cutoff = res?.orderCutoffTimeIst ?? res?.orderCutoff ?? res?.order_cutoff_ist;
+        const lockout = res?.riderLockoutTimeIst ?? res?.riderLockout ?? res?.rider_lockout_ist;
+        const start = res?.riderStartTimeIst ?? res?.rider_start_time_ist;
         if (cutoff) setOrderCutoff(cutoff);
         if (lockout) setRiderLockout(lockout);
+        if (start) setRiderStartTime(start);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -41,7 +44,7 @@ export function Configure() {
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
-    if (!isValidHHMM(orderCutoff) || !isValidHHMM(riderLockout)) {
+    if (!isValidHHMM(orderCutoff) || !isValidHHMM(riderStartTime) || !isValidHHMM(riderLockout)) {
       setToast({ message: 'Please enter valid HH:mm times in 24-hour IST format.', type: 'error' });
       return;
     }
@@ -49,6 +52,9 @@ export function Configure() {
     setSaving(true);
     try {
       await patch(CRM_ENDPOINTS.SETTINGS, {
+        orderCutoffTimeIst: orderCutoff,
+        riderStartTimeIst: riderStartTime,
+        riderLockoutTimeIst: riderLockout,
         orderCutoff,
         riderLockout,
       });
@@ -84,6 +90,22 @@ export function Configure() {
               type="time"
               value={orderCutoff}
               onChange={(e) => setOrderCutoff(e.target.value)}
+              required
+              className="mt-2 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-ink tabular-nums focus:border-fresh-blue focus:outline-none focus:ring-2 focus:ring-fresh-blue/20"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-ink">
+              Rider Start Time (IST)
+            </label>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              Riders can begin marking deliveries starting at this time (default 05:00).
+            </p>
+            <input
+              type="time"
+              value={riderStartTime}
+              onChange={(e) => setRiderStartTime(e.target.value)}
               required
               className="mt-2 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-ink tabular-nums focus:border-fresh-blue focus:outline-none focus:ring-2 focus:ring-fresh-blue/20"
             />

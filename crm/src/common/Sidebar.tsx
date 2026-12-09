@@ -12,12 +12,16 @@ import {
   Settings,
   LogOut,
   Milk,
+  ShoppingBag,
+  Repeat,
 } from 'lucide-react';
 import { ADMIN_USER_KEY, TOKEN_KEY } from '../utils/constants';
 
 const navItems = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/tomorrow-demand', label: "Tomorrow's Demand", icon: ClipboardList },
+  { to: '/orders', label: 'Orders', icon: ShoppingBag },
+  { to: '/subscriptions', label: 'Subscriptions', icon: Repeat },
   { to: '/customers', label: 'Customers', icon: Users },
   { to: '/riders', label: 'Riders', icon: Bike },
   { to: '/products', label: 'Products', icon: Package },

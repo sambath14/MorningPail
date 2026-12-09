@@ -48,16 +48,50 @@ export function TomorrowDemand() {
 
   const locked = Boolean(data?.locked);
 
+  const handleDownloadExport = () => {
+    if (!data) return;
+    const lines: string[] = [];
+    lines.push('Product Demand Summary');
+    lines.push('Product,Unit,Total Qty');
+    for (const p of data.summary ?? []) {
+      lines.push(`"${p.productName}","${p.unit}",${p.totalQty}`);
+    }
+    lines.push('');
+    lines.push('Rider-Wise Product Breakdown');
+    lines.push('Rider,Product,Unit,Qty');
+    for (const r of data.byRider ?? []) {
+      for (const item of r.items ?? []) {
+        lines.push(`"${r.riderName}","${item.productName}","${item.unit}",${item.qty}`);
+      }
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `tomorrow-demand-${data.date}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <AdminLayout
       title="Tomorrow's Demand"
       subtitle={data ? `Date: ${data.date} · Cutoff: ${data.cutoffTime} IST` : 'Loading demand...'}
       actions={
         data ? (
-          <StatusBadge
-            label={locked ? 'Locked' : 'Provisional'}
-            variant={locked ? 'success' : 'warning'}
-          />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadExport}
+              className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-low"
+            >
+              Download Excel (.csv)
+            </button>
+            <StatusBadge
+              label={locked ? 'Locked' : 'Provisional'}
+              variant={locked ? 'success' : 'warning'}
+            />
+          </div>
         ) : null
       }
     >

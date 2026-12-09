@@ -15,6 +15,9 @@ import { Payments } from '../screens/Payments/Payments';
 import { Support } from '../screens/Support/Support';
 import { ComplaintDetails } from '../screens/ComplaintDetails/ComplaintDetails';
 import { Configure } from '../screens/Configure/Configure';
+import { Orders } from '../screens/Orders/Orders';
+import { OrderDetails } from '../screens/OrderDetails/OrderDetails';
+import { Subscriptions } from '../screens/Subscriptions/Subscriptions';
 
 export function AppRouter() {
   return (
@@ -37,6 +40,9 @@ export function AppRouter() {
           <Route path="/offers/new" element={<OfferPage />} />
           <Route path="/offers/:id/edit" element={<OfferPage />} />
           <Route path="/payments" element={<Payments />} />
+          <Route path="/orders" element={<Orders />} />
+          <Route path="/orders/:id" element={<OrderDetails />} />
+          <Route path="/subscriptions" element={<Subscriptions />} />
           <Route path="/support" element={<Support />} />
           <Route path="/support/:id" element={<ComplaintDetails />} />
           <Route path="/configure" element={<Configure />} />

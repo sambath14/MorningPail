@@ -8,6 +8,11 @@ export interface DashboardStats {
   paymentsTodayPaise: number;
   totalWalletBalancePaise: number;
   unassignedCustomers: number;
+  pendingBottleReturnsCount?: number;
+  totalBottlesToCollect?: number;
+  pickedUpBottleReturnsCount?: number;
+  totalBottlesPickedUp?: number;
+  totalBottlesPickedUpToday?: number;
   todayRoutes: {
     riderId: string;
     riderName: string;
@@ -43,6 +48,10 @@ export interface TomorrowDemandData {
 export interface SettingsData {
   order_cutoff_ist?: string;
   rider_lockout_ist?: string;
+  rider_start_time_ist?: string;
   orderCutoff?: string;
   riderLockout?: string;
+  orderCutoffTimeIst?: string;
+  riderLockoutTimeIst?: string;
+  riderStartTimeIst?: string;
 }

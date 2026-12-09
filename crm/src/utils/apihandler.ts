@@ -53,6 +53,7 @@ function unwrapResponse<T>(body: unknown): T {
         total: record.total,
         page: record.page,
         limit: record.limit,
+        ...(record.summary !== undefined ? { summary: record.summary } : {}),
       } as T;
     }
     return record.data as T;

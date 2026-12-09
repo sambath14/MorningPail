@@ -135,6 +135,22 @@ export function Dashboard() {
           accent="amber"
           onClick={() => navigate('/customers?filter=unassigned')}
         />
+        <StatCard
+          title="Bottles to Collect (Pending)"
+          value={stats?.totalBottlesToCollect ?? 0}
+          subtitle={`${stats?.pendingBottleReturnsCount ?? 0} pending requests`}
+          icon={<ClipboardList className="h-4 w-4" />}
+          accent="blue"
+          onClick={() => navigate('/riders')}
+        />
+        <StatCard
+          title="Picked Bottles (Collected)"
+          value={stats?.totalBottlesPickedUp ?? 0}
+          subtitle={`${stats?.pickedUpBottleReturnsCount ?? 0} requests · ${stats?.totalBottlesPickedUpToday ?? 0} today`}
+          icon={<CheckCircle2 className="h-4 w-4" />}
+          accent="green"
+          onClick={() => navigate('/riders')}
+        />
       </div>
 
       <section className="mt-6 rounded-xl border border-border bg-surface p-5">
