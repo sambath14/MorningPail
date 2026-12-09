@@ -446,3 +446,53 @@ describe('Backend API Integration', { timeout: 20000 }, () => {
     });
   });
 });
+
+describe('Wallet Concurrency & Invariants', () => {
+  it('10 concurrent debits of Rs 5 on Rs 20 balance -> exactly 4 succeed, balance never < 0', async () => {
+    const { query } = await import('../config/db');
+    const { applyWalletEntry } = await import('../services/wallet.service');
+    const phone = `9999${Date.now().toString().slice(-6)}`;
+    const userRes = await query<{ id: string }>(
+      `INSERT INTO users (role, name, phone) VALUES ('customer', 'Concurrency Test', $1) RETURNING id`,
+      [phone]
+    );
+    const customerId = userRes.rows[0].id;
+
+    try {
+      await applyWalletEntry({
+        customerId,
+        type: 'credit',
+        amount: 2000,
+        source: 'test',
+        reason: 'Initial Rs 20',
+        idempotencyKey: `conc-init-${customerId}`,
+      });
+
+      const results = await Promise.allSettled(
+        Array.from({ length: 10 }, (_, idx) =>
+          applyWalletEntry({
+            customerId,
+            type: 'debit',
+            amount: 500,
+            source: 'test',
+            reason: `Concurrent debit ${idx}`,
+            idempotencyKey: `conc-deb-${customerId}-${idx}`,
+            checkAvailableForDebit: true,
+          })
+        )
+      );
+
+      const fulfilled = results.filter((r) => r.status === 'fulfilled');
+      const rejected = results.filter((r) => r.status === 'rejected');
+      expect(fulfilled.length).toBe(4);
+      expect(rejected.length).toBe(6);
+
+      const wRes = await query<{ balance: number }>(`SELECT balance FROM wallets WHERE customer_id = $1`, [customerId]);
+      expect(wRes.rows[0].balance).toBe(0);
+    } finally {
+      await query(`DELETE FROM wallet_ledger WHERE customer_id = $1`, [customerId]);
+      await query(`DELETE FROM wallets WHERE customer_id = $1`, [customerId]);
+      await query(`DELETE FROM users WHERE id = $1`, [customerId]);
+    }
+  }, 20000);
+});

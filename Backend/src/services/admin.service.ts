@@ -211,14 +211,31 @@ export async function listCustomers(page = 1, limit = 20, search?: string) {
   }
 
   const [rowsRes, countRes] = await Promise.all([
-    query(
-      `SELECT u.id, u.name, u.phone, u.address, u.lat, u.lng, u.assigned_rider_id,
-              u.route_order, u.assignment_locked, u.active, u.created_at,
+    query<{
+      id: string;
+      name: string;
+      phone: string;
+      address: string | null;
+      assigned_rider_id: string | null;
+      rider_name: string | null;
+      active: boolean;
+      created_at: Date;
+      wallet_balance: number;
+      wallet_reserved: number;
+      streak_current: number;
+      active_subs: string;
+    }>(
+      `SELECT u.id, u.name, u.phone, u.address, u.assigned_rider_id,
+              u.active, u.created_at,
               COALESCE(w.balance, 0) AS wallet_balance,
-              r.name AS rider_name
+              COALESCE(w.reserved, 0) AS wallet_reserved,
+              r.name AS rider_name,
+              COALESCE(cs.current_streak, 0) AS streak_current,
+              (SELECT COUNT(*) FROM subscriptions s WHERE s.customer_id = u.id AND s.status = 'active') AS active_subs
        FROM users u
        LEFT JOIN wallets w ON w.customer_id = u.id
        LEFT JOIN users r ON r.id = u.assigned_rider_id
+       LEFT JOIN customer_streaks cs ON cs.customer_id = u.id
        ${where}
        ORDER BY u.created_at DESC
        LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
@@ -228,7 +245,24 @@ export async function listCustomers(page = 1, limit = 20, search?: string) {
   ]);
 
   return {
-    items: rowsRes.rows,
+    items: rowsRes.rows.map((u) => {
+      const balance = Number(u.wallet_balance);
+      const reserved = Number(u.wallet_reserved);
+      return {
+        id: u.id,
+        name: u.name,
+        phone: u.phone,
+        address: u.address ?? '',
+        walletBalancePaise: balance,
+        reservedPaise: reserved,
+        availablePaise: balance - reserved,
+        rider: u.assigned_rider_id ? { id: u.assigned_rider_id, name: u.rider_name ?? '' } : null,
+        streakCurrent: Number(u.streak_current),
+        subscriptionSummary: `${u.active_subs} active`,
+        active: u.active,
+        createdAt: new Date(u.created_at).toISOString(),
+      };
+    }),
     total: Number(countRes.rows[0].count),
     page,
     limit,
@@ -236,18 +270,41 @@ export async function listCustomers(page = 1, limit = 20, search?: string) {
 }
 
 export async function getCustomerDetails(customerId: string) {
-  const userRes = await query(
+  const userRes = await query<{
+    id: string;
+    name: string;
+    phone: string;
+    address: string | null;
+    lat: number | null;
+    lng: number | null;
+    assigned_rider_id: string | null;
+    rider_name: string | null;
+    route_order: number | null;
+    assignment_locked: boolean;
+    active: boolean;
+    created_at: Date;
+    wallet_balance: number;
+    wallet_reserved: number;
+    current_streak: number;
+    longest_streak: number;
+  }>(
     `SELECT u.id, u.name, u.phone, u.address, u.lat, u.lng, u.assigned_rider_id,
-            u.route_order, u.assignment_locked, u.active, u.created_at,
-            COALESCE(w.balance, 0) AS wallet_balance, COALESCE(w.reserved, 0) AS wallet_reserved
+            r.name AS rider_name, u.route_order, u.assignment_locked, u.active, u.created_at,
+            COALESCE(w.balance, 0) AS wallet_balance, COALESCE(w.reserved, 0) AS wallet_reserved,
+            COALESCE(cs.current_streak, 0) AS current_streak, COALESCE(cs.longest_streak, 0) AS longest_streak
      FROM users u
      LEFT JOIN wallets w ON w.customer_id = u.id
+     LEFT JOIN users r ON r.id = u.assigned_rider_id
+     LEFT JOIN customer_streaks cs ON cs.customer_id = u.id
      WHERE u.id = $1 AND u.role = 'customer'`,
     [customerId]
   );
   if (userRes.rows.length === 0) {
     throw new AppError('Customer not found', 404);
   }
+  const u = userRes.rows[0];
+  const balance = Number(u.wallet_balance);
+  const reserved = Number(u.wallet_reserved);
 
   const [subsRes, ordersRes] = await Promise.all([
     query(`SELECT * FROM subscriptions WHERE customer_id = $1 ORDER BY created_at DESC`, [customerId]),
@@ -255,7 +312,23 @@ export async function getCustomerDetails(customerId: string) {
   ]);
 
   return {
-    customer: userRes.rows[0],
+    customer: {
+      id: u.id,
+      name: u.name,
+      phone: u.phone,
+      address: u.address ?? '',
+      lat: u.lat,
+      lng: u.lng,
+      walletBalancePaise: balance,
+      reservedPaise: reserved,
+      availablePaise: balance - reserved,
+      streak: { current: Number(u.current_streak), longest: Number(u.longest_streak) },
+      rider: u.assigned_rider_id ? { id: u.assigned_rider_id, name: u.rider_name ?? '' } : null,
+      routeOrder: u.route_order,
+      assignmentLocked: u.assignment_locked,
+      active: u.active,
+      createdAt: new Date(u.created_at).toISOString(),
+    },
     subscriptions: subsRes.rows,
     orders: ordersRes.rows,
   };
@@ -298,46 +371,64 @@ export async function assignRiderToCustomer(
   return res.rows[0];
 }
 
-export async function listRiders() {
+export async function listRiders(page = 1, limit = 20, search?: string) {
   const today = getISTDateString();
-  const res = await query<{
-    id: string;
-    name: string;
-    phone: string;
-    address: string | null;
-    lat: number | null;
-    lng: number | null;
-    active: boolean;
-    created_at: string;
-    customer_count: string;
-    delivered_count: string;
-    not_delivered_count: string;
-    pending_today: string;
-  }>(
-    `SELECT r.id, r.name, r.phone, r.address, r.lat, r.lng, r.active, r.created_at::text,
-            (SELECT COUNT(*) FROM users c WHERE c.assigned_rider_id = r.id AND c.role = 'customer') AS customer_count,
-            (SELECT COUNT(*) FROM deliveries d WHERE d.rider_id = r.id AND d.delivery_date = $1 AND d.status = 'delivered') AS delivered_count,
-            (SELECT COUNT(*) FROM deliveries d WHERE d.rider_id = r.id AND d.delivery_date = $1 AND d.status = 'not_delivered') AS not_delivered_count,
-            (SELECT COUNT(*) FROM deliveries d WHERE d.rider_id = r.id AND d.delivery_date = $1 AND d.status = 'pending') AS pending_today
-     FROM users r
-     WHERE r.role = 'rider'
-     ORDER BY r.name ASC`,
-    [today]
-  );
-  return res.rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    phone: r.phone,
-    address: r.address,
-    lat: r.lat,
-    lng: r.lng,
-    active: r.active,
-    deliveredCount: Number(r.delivered_count),
-    notDeliveredCount: Number(r.not_delivered_count),
-    pendingToday: Number(r.pending_today),
-    customerCount: Number(r.customer_count),
-    activeSince: r.created_at,
-  }));
+  const offset = (page - 1) * limit;
+  const params: unknown[] = [today];
+  let where = `WHERE r.role = 'rider'`;
+  if (search) {
+    params.push(`%${search}%`);
+    where += ` AND (r.name ILIKE $${params.length} OR r.phone ILIKE $${params.length})`;
+  }
+
+  const [res, countRes] = await Promise.all([
+    query<{
+      id: string;
+      name: string;
+      phone: string;
+      address: string | null;
+      lat: number | null;
+      lng: number | null;
+      active: boolean;
+      created_at: Date;
+      customer_count: string;
+      delivered_count: string;
+      not_delivered_count: string;
+      pending_today: string;
+    }>(
+      `SELECT r.id, r.name, r.phone, r.address, r.lat, r.lng, r.active, r.created_at,
+              (SELECT COUNT(*) FROM users c WHERE c.assigned_rider_id = r.id AND c.role = 'customer') AS customer_count,
+              (SELECT COUNT(*) FROM deliveries d WHERE d.rider_id = r.id AND d.delivery_date = $1 AND d.status = 'delivered') AS delivered_count,
+              (SELECT COUNT(*) FROM deliveries d WHERE d.rider_id = r.id AND d.delivery_date = $1 AND d.status = 'not_delivered') AS not_delivered_count,
+              (SELECT COUNT(*) FROM deliveries d WHERE d.rider_id = r.id AND d.delivery_date = $1 AND d.status = 'pending') AS pending_today
+       FROM users r
+       ${where}
+       ORDER BY r.name ASC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
+    ),
+    query<{ count: string }>(`SELECT COUNT(*) AS count FROM users r ${where}`, params.slice(1)),
+  ]);
+
+  return {
+    items: res.rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      phone: r.phone,
+      address: r.address,
+      lat: r.lat,
+      lng: r.lng,
+      active: r.active,
+      deliveredCount: Number(r.delivered_count),
+      notDeliveredCount: Number(r.not_delivered_count),
+      pendingToday: Number(r.pending_today),
+      customerCount: Number(r.customer_count),
+      activeSince: new Date(r.created_at).toISOString(),
+    })),
+    total: Number(countRes.rows[0].count),
+    page,
+    limit,
+  };
 }
 
 export async function getRiderDetails(riderId: string) {
@@ -393,7 +484,7 @@ export async function getRiderDetails(riderId: string) {
     notDeliveredCount: Number(r.not_delivered_count),
     pendingToday: Number(r.pending_today),
     customerCount: customersRes.rows.length,
-    activeSince: r.created_at,
+    activeSince: new Date(r.created_at).toISOString(),
     customers: customersRes.rows.map((c) => ({
       id: c.id,
       name: c.name,
@@ -601,7 +692,7 @@ export async function getCustomerLedgerAdmin(customerId: string, page = 1, limit
       amountPaise: Number(r.amount),
       balanceAfterPaise: Number(r.balance_after),
       adminName: r.admin_name,
-      createdAt: r.created_at,
+      createdAt: new Date(r.created_at).toISOString(),
     })),
     total: Number(countRes.rows[0].count),
     page,
@@ -639,7 +730,7 @@ export async function getCustomerPaymentsAdmin(customerId: string, page = 1, lim
       razorpayPaymentId: r.razorpay_payment_id,
       status: r.status,
       amountPaise: Number(r.amount),
-      createdAt: r.created_at,
+      createdAt: new Date(r.created_at).toISOString(),
     })),
     total: Number(countRes.rows[0].count),
     page,

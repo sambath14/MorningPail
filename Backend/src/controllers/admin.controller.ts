@@ -77,9 +77,16 @@ export const assignRider = asyncHandler(async (req: Request, res: Response) => {
   sendSuccess(res, updated, 'Rider assignment updated');
 });
 
-export const listRiders = asyncHandler(async (_req: Request, res: Response) => {
-  const riders = await adminService.listRiders();
-  sendSuccess(res, riders, 'Riders fetched');
+export const listRiders = asyncHandler(async (req: Request, res: Response) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const search = req.query.search as string | undefined;
+  const result = await adminService.listRiders(page, limit, search);
+  sendSuccess(res, result.items, 'Riders fetched', 200, {
+    page: result.page,
+    limit: result.limit,
+    total: result.total,
+  });
 });
 
 export const getRiderDetails = asyncHandler(async (req: Request, res: Response) => {
@@ -100,9 +107,21 @@ export const updateRouteOrder = asyncHandler(async (req: Request, res: Response)
   sendSuccess(res, result, 'Route order updated');
 });
 
-export const listProducts = asyncHandler(async (_req: Request, res: Response) => {
-  const products = await productService.listProducts({ activeOnly: false });
-  sendSuccess(res, products, 'Products fetched');
+export const listProducts = asyncHandler(async (req: Request, res: Response) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const search = (req.query.search as string | undefined)?.toLowerCase();
+  const all = await productService.listProducts({ activeOnly: false });
+  const filtered = search
+    ? all.filter((p) => p.name.toLowerCase().includes(search) || p.category.toLowerCase().includes(search))
+    : all;
+  const start = (page - 1) * limit;
+  const items = filtered.slice(start, start + limit);
+  sendSuccess(res, items, 'Products fetched', 200, {
+    page,
+    limit,
+    total: filtered.length,
+  });
 });
 
 export const getProduct = asyncHandler(async (req: Request, res: Response) => {
@@ -125,9 +144,21 @@ export const deleteProduct = asyncHandler(async (req: Request, res: Response) =>
   sendSuccess(res, product, 'Product deactivated');
 });
 
-export const listOffers = asyncHandler(async (_req: Request, res: Response) => {
-  const offers = await adminService.listOffersAdmin();
-  sendSuccess(res, offers, 'Offers fetched');
+export const listOffers = asyncHandler(async (req: Request, res: Response) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const search = (req.query.search as string | undefined)?.toLowerCase();
+  const all = await adminService.listOffersAdmin();
+  const filtered = search
+    ? all.filter((o) => o.title.toLowerCase().includes(search) || o.code.toLowerCase().includes(search))
+    : all;
+  const start = (page - 1) * limit;
+  const items = filtered.slice(start, start + limit);
+  sendSuccess(res, items, 'Offers fetched', 200, {
+    page,
+    limit,
+    total: filtered.length,
+  });
 });
 
 export const getOffer = asyncHandler(async (req: Request, res: Response) => {

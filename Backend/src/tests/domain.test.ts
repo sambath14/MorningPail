@@ -88,7 +88,7 @@ describe('Wallet Idempotency & Negative Balance Guard', () => {
         },
         mockClient
       )
-    ).rejects.toThrow('Insufficient wallet balance');
+    ).rejects.toThrow('Insufficient available wallet balance');
   });
 
   it('returns applied: false on duplicate idempotency_key without updating wallet', async () => {
@@ -112,7 +112,7 @@ describe('Wallet Idempotency & Negative Balance Guard', () => {
       mockClient
     );
 
-    expect(res).toEqual({ applied: false, balance: 5000, reserved: 0 });
+    expect(res).toMatchObject({ applied: false, balance: 5000, reserved: 0 });
     expect(mockClient.query).toHaveBeenCalledTimes(3);
   });
 });

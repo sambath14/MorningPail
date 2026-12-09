@@ -19,7 +19,15 @@ export interface WalletEntryParams {
 export async function applyWalletEntry(
   params: WalletEntryParams,
   externalClient?: PoolClient
-): Promise<{ applied: boolean; balance: number; reserved: number }> {
+): Promise<{
+  applied: boolean;
+  balance: number;
+  reserved: number;
+  balancePaise: number;
+  reservedPaise: number;
+  availablePaise: number;
+  entry: Record<string, unknown> | null;
+}> {
   const run = async (client: PoolClient) => {
     if (!Number.isInteger(params.amount) || params.amount <= 0) {
       throw new AppError('Wallet amount must be a positive integer in paise', 400);
@@ -42,22 +50,26 @@ export async function applyWalletEntry(
       params.type === 'credit' ? wallet.balance + params.amount : wallet.balance - params.amount;
 
     if (params.type === 'debit') {
-      if (params.checkAvailableForDebit) {
-        const available = wallet.balance - wallet.reserved;
-        if (available < params.amount) {
-          throw new AppError('Insufficient available wallet balance', 400);
-        }
-      } else if (newBalance < 0) {
-        throw new AppError('Insufficient wallet balance', 400);
+      const available = wallet.balance - wallet.reserved;
+      if (available < params.amount || newBalance < 0) {
+        throw new AppError('Insufficient available wallet balance', 400);
       }
     }
 
     // Idempotent ledger insert
-    const ledgerRes = await client.query(
+    const ledgerRes = await client.query<{
+      id: string;
+      type: string;
+      source: string;
+      reason: string;
+      amount: number;
+      balance_after: number;
+      created_at: Date;
+    }>(
       `INSERT INTO wallet_ledger (customer_id, type, amount, source, reason, idempotency_key, balance_after)
        VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (idempotency_key) DO NOTHING
-       RETURNING id`,
+       RETURNING id, type, source, reason, amount, balance_after, created_at`,
       [
         params.customerId,
         params.type,
@@ -70,7 +82,15 @@ export async function applyWalletEntry(
     );
 
     if (ledgerRes.rows.length === 0) {
-      return { applied: false, balance: wallet.balance, reserved: wallet.reserved };
+      return {
+        applied: false,
+        balance: wallet.balance,
+        reserved: wallet.reserved,
+        balancePaise: wallet.balance,
+        reservedPaise: wallet.reserved,
+        availablePaise: wallet.balance - wallet.reserved,
+        entry: null,
+      };
     }
 
     await client.query(
@@ -78,7 +98,25 @@ export async function applyWalletEntry(
       [newBalance, params.customerId]
     );
 
-    return { applied: true, balance: newBalance, reserved: wallet.reserved };
+    const row = ledgerRes.rows[0];
+    return {
+      applied: true,
+      balance: newBalance,
+      reserved: wallet.reserved,
+      balancePaise: newBalance,
+      reservedPaise: wallet.reserved,
+      availablePaise: newBalance - wallet.reserved,
+      entry: {
+        id: row.id,
+        type: row.type,
+        source: row.source,
+        reason: row.reason,
+        amountPaise: Number(row.amount),
+        balanceAfterPaise: Number(row.balance_after),
+        adminName: null,
+        createdAt: new Date(row.created_at).toISOString(),
+      },
+    };
   };
 
   if (externalClient) {
