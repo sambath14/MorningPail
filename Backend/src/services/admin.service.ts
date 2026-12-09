@@ -3,6 +3,7 @@ import { AppError } from '../utils/errorResponse';
 import { addDaysIST, getISTDateString, isAfterCutoffIST } from '../utils/istTime';
 import { getSetting } from '../repositories/settings.repo';
 import { isScheduledDeliveryDate, Frequency } from './subscription.service';
+import { OfferRow, toAdminOfferDto } from './offer.service';
 
 export async function getDashboardStats() {
   const today = getISTDateString();
@@ -316,60 +317,93 @@ export async function updateRiderRouteOrder(riderId: string, customerIds: string
 }
 
 export async function listOffersAdmin() {
-  const res = await query(
-    `SELECT o.*, COUNT(u.id)::int AS usage_count
+  const res = await query<OfferRow & { usedCount: number; totalDiscountPaise: number }>(
+    `SELECT o.*,
+            COUNT(u.id)::int AS "usedCount",
+            COALESCE(SUM(u.discount_amount), 0)::int AS "totalDiscountPaise"
      FROM offers o
      LEFT JOIN offer_usages u ON u.offer_id = o.id
      GROUP BY o.id
      ORDER BY o.created_at DESC`
   );
-  return res.rows;
+  return res.rows.map(toAdminOfferDto);
 }
 
-export async function createOffer(input: {
-  code: string;
-  title: string;
-  description: string;
-  type: string;
-  value: number;
-  min_amount: number;
-  max_discount?: number | null;
-  per_customer_limit: number;
-  active: boolean;
-  valid_from?: string | null;
-  valid_until?: string | null;
-}) {
-  const res = await query(
-    `INSERT INTO offers (code, title, description, type, value, min_amount, max_discount, per_customer_limit, active, valid_from, valid_until)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+export async function getOfferAdmin(id: string) {
+  const res = await query<OfferRow & { usedCount: number; totalDiscountPaise: number }>(
+    `SELECT o.*,
+            COUNT(u.id)::int AS "usedCount",
+            COALESCE(SUM(u.discount_amount), 0)::int AS "totalDiscountPaise"
+     FROM offers o
+     LEFT JOIN offer_usages u ON u.offer_id = o.id
+     WHERE o.id = $1
+     GROUP BY o.id`,
+    [id]
+  );
+  if (res.rows.length === 0) throw new AppError('Offer not found', 404);
+  return toAdminOfferDto(res.rows[0]);
+}
+
+export async function createOffer(input: Record<string, unknown>) {
+  const code = ((input.code as string) || `OFFER_${Date.now()}`).toUpperCase();
+  const res = await query<OfferRow>(
+    `INSERT INTO offers (code, title, description, type, discount_type, value, min_amount_paise, max_discount_paise, trial_days, trial_price_paise, free_days, plan_days, eligibility, per_customer_limit, total_limit, active, starts_at, ends_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
      RETURNING *`,
     [
-      input.code.toUpperCase(),
+      code,
       input.title,
       input.description,
       input.type,
+      input.discountType ?? input.discount_type ?? 'flat',
       input.value,
-      input.min_amount,
-      input.max_discount ?? null,
-      input.per_customer_limit,
-      input.active,
-      input.valid_from ?? null,
-      input.valid_until ?? null,
+      input.minAmountPaise ?? input.min_amount ?? 0,
+      input.maxDiscountPaise ?? input.max_discount ?? null,
+      input.trialDays ?? input.trial_days ?? null,
+      input.trialPricePaise ?? input.trial_price ?? null,
+      input.freeDays ?? input.free_days ?? null,
+      input.planDays ?? input.plan_days ?? null,
+      input.eligibility ?? 'all',
+      input.perCustomerLimit ?? input.per_customer_limit ?? 1,
+      input.totalLimit ?? input.total_limit ?? null,
+      input.active ?? true,
+      input.startsAt ?? input.valid_from ?? null,
+      input.endsAt ?? input.valid_until ?? null,
     ]
   );
-  return res.rows[0];
+  return toAdminOfferDto({ ...res.rows[0], usedCount: 0, totalDiscountPaise: 0 });
 }
 
-export async function updateOffer(id: string, fields: Record<string, unknown>) {
-  const entries = Object.entries(fields).filter(([, v]) => v !== undefined);
+export async function updateOffer(id: string, input: Record<string, unknown>) {
+  const map: Record<string, unknown> = {
+    code: typeof input.code === 'string' ? input.code.toUpperCase() : undefined,
+    title: input.title,
+    description: input.description,
+    type: input.type,
+    discount_type: input.discountType ?? input.discount_type,
+    value: input.value,
+    min_amount_paise: input.minAmountPaise ?? input.min_amount,
+    max_discount_paise: input.maxDiscountPaise ?? input.max_discount,
+    trial_days: input.trialDays ?? input.trial_days,
+    trial_price_paise: input.trialPricePaise ?? input.trial_price,
+    free_days: input.freeDays ?? input.free_days,
+    plan_days: input.planDays ?? input.plan_days,
+    eligibility: input.eligibility,
+    per_customer_limit: input.perCustomerLimit ?? input.per_customer_limit,
+    total_limit: input.totalLimit ?? input.total_limit,
+    active: input.active,
+    starts_at: input.startsAt ?? input.valid_from,
+    ends_at: input.endsAt ?? input.valid_until,
+  };
+  const entries = Object.entries(map).filter(([, v]) => v !== undefined);
   if (entries.length === 0) throw new AppError('No fields to update', 400);
 
   const sets = entries.map(([k], idx) => `${k} = $${idx + 2}`);
-  const params = [id, ...entries.map(([k, v]) => (k === 'code' && typeof v === 'string' ? v.toUpperCase() : v))];
+  const params = [id, ...entries.map(([, v]) => v)];
 
-  const res = await query(`UPDATE offers SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, params);
+  const res = await query<OfferRow>(`UPDATE offers SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, params);
   if (res.rows.length === 0) throw new AppError('Offer not found', 404);
-  return res.rows[0];
+  return getOfferAdmin(id);
 }
 
 export async function listPayments(page = 1, limit = 20, search?: string, status?: string) {

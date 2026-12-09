@@ -3,10 +3,28 @@ import * as checkoutController from '../controllers/checkout.controller';
 import { authenticate } from '../middleware/auth';
 import { authorize } from '../middleware/authorize';
 import { validate } from '../middleware/validate';
-import { createOrderSchema, verifyPaymentSchema } from '../validators/checkout.validator';
+import {
+  cartPreviewSchema,
+  createOrderSchema,
+  verifyPaymentSchema,
+} from '../validators/checkout.validator';
 
 const router = Router();
 
+router.post(
+  '/cart/preview',
+  authenticate,
+  authorize('customer'),
+  validate(cartPreviewSchema),
+  checkoutController.previewOrder
+);
+router.post(
+  '/checkout/preview',
+  authenticate,
+  authorize('customer'),
+  validate(cartPreviewSchema),
+  checkoutController.previewOrder
+);
 router.post(
   '/checkout/create-order',
   authenticate,
@@ -20,6 +38,12 @@ router.post(
   authorize('customer'),
   validate(verifyPaymentSchema),
   checkoutController.verifyPayment
+);
+router.get(
+  '/checkout/status/:paymentId',
+  authenticate,
+  authorize('customer'),
+  checkoutController.getCheckoutStatus
 );
 router.post('/webhooks/razorpay', checkoutController.razorpayWebhook);
 router.get('/offers', checkoutController.getOffers);

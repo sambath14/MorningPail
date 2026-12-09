@@ -12,8 +12,10 @@ import {
   countScheduledDeliveries,
   isScheduledDeliveryDate,
 } from '../services/subscription.service';
-import { verifyHmacSignature } from '../services/checkout.service';
+import { verifyHmacSignature, settlePayment, createCheckoutOrder } from '../services/checkout.service';
 import { applyWalletEntry } from '../services/wallet.service';
+import { calculateOfferImpact, evaluateOffer } from '../services/offer.service';
+import * as db from '../config/db';
 
 describe('IST Time & Cutoff/Lockout Utilities', () => {
   it('adds days accurately in YYYY-MM-DD', () => {
@@ -123,5 +125,147 @@ describe('Razorpay HMAC-SHA256 Verification', () => {
 
     expect(verifyHmacSignature(payload, validSig, secret)).toBe(true);
     expect(verifyHmacSignature(payload, 'invalid_sig', secret)).toBe(false);
+  });
+});
+
+describe('Offer Calculations (percent, flat, cap, minimum, recharge_bonus)', () => {
+  it('calculates percent discount rounded down in paise and capped at max_discount_paise', () => {
+    const res = calculateOfferImpact(
+      {
+        type: 'subscription_discount',
+        discount_type: 'percent',
+        value: 15,
+        min_amount_paise: 10000,
+        max_discount_paise: 5000,
+      },
+      25005
+    );
+    // 15% of 25005 = 3750.75 -> 3750
+    expect(res).toEqual({ discountAmount: 3750, bonusAmount: 0 });
+
+    const capped = calculateOfferImpact(
+      {
+        type: 'subscription_discount',
+        discount_type: 'percent',
+        value: 20,
+        min_amount_paise: 10000,
+        max_discount_paise: 5000,
+      },
+      50000
+    );
+    expect(capped).toEqual({ discountAmount: 5000, bonusAmount: 0 });
+  });
+
+  it('calculates flat discount and recharge_bonus', () => {
+    const flat = calculateOfferImpact(
+      {
+        type: 'trial_price',
+        discount_type: 'flat',
+        value: 5000,
+        min_amount_paise: 10000,
+        max_discount_paise: null,
+      },
+      15000
+    );
+    expect(flat).toEqual({ discountAmount: 5000, bonusAmount: 0 });
+
+    const bonus = calculateOfferImpact(
+      {
+        type: 'recharge_bonus',
+        discount_type: 'flat',
+        value: 5000,
+        min_amount_paise: 50000,
+        max_discount_paise: null,
+      },
+      50000
+    );
+    expect(bonus).toEqual({ discountAmount: 0, bonusAmount: 5000 });
+  });
+
+  it('throws when baseAmount is below min_amount_paise', () => {
+    expect(() =>
+      calculateOfferImpact(
+        {
+          type: 'subscription_discount',
+          discount_type: 'flat',
+          value: 2000,
+          min_amount_paise: 10000,
+          max_discount_paise: null,
+        },
+        5000
+      )
+    ).toThrow('Minimum amount');
+  });
+
+  it('rejects when per_customer_limit or total_limit is reached', async () => {
+    const querySpy = vi
+      .spyOn(db, 'query')
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: 'offer-1',
+            code: 'LIMIT1',
+            type: 'subscription_discount',
+            discount_type: 'flat',
+            value: 1000,
+            min_amount_paise: 0,
+            max_discount_paise: null,
+            per_customer_limit: 1,
+            total_limit: 10,
+            active: true,
+          },
+        ],
+      } as never)
+      .mockResolvedValueOnce({ rows: [{ count: '1' }] } as never) // customer usage
+      .mockResolvedValueOnce({ rows: [{ count: '1' }] } as never); // total usage
+
+    await expect(evaluateOffer('LIMIT1', 'cust-1', 10000)).rejects.toThrow(
+      'Offer usage limit reached for this customer'
+    );
+    querySpy.mockRestore();
+  });
+});
+
+describe('Checkout 409 PRICE_CHANGED & Repeated Verify Credits Once', () => {
+  it('throws 409 PRICE_CHANGED when expectedPayablePaise differs', async () => {
+    const querySpy = vi
+      .spyOn(db, 'query')
+      .mockResolvedValueOnce({
+        rows: [{ address: 'Indiranagar, Bengaluru', lat: 12.97, lng: 77.64 }],
+      } as never) // user location
+      .mockResolvedValueOnce({ rows: [{ value: '20:00' }] } as never) // cutoff setting
+      .mockResolvedValueOnce({ rows: [] } as never) // listActiveOffers
+      .mockResolvedValueOnce({ rows: [] } as never); // nudges
+
+    await expect(
+      createCheckoutOrder('cust-1', {
+        lines: [{ type: 'recharge', amountPaise: 50000 }],
+        expectedPayablePaise: 40000,
+      })
+    ).rejects.toMatchObject({ statusCode: 409, code: 'PRICE_CHANGED' });
+    querySpy.mockRestore();
+  });
+
+  it('returns status paid and does not double-credit on repeated verify/settlePayment', async () => {
+    const txSpy = vi.spyOn(db, 'withTransaction').mockImplementation(async (fn) => {
+      const mockClient = {
+        query: vi.fn().mockResolvedValueOnce({
+          rows: [
+            {
+              id: 'tx-1',
+              customer_id: 'cust-1',
+              amount: 50000,
+              status: 'paid',
+              metadata: { walletCreditPaise: 50000 },
+            },
+          ],
+        }),
+      } as unknown as PoolClient;
+      return fn(mockClient);
+    });
+
+    const res = await settlePayment('order_1', 'pay_1');
+    expect(res).toEqual({ status: 'paid', walletCreditPaise: 50000, alreadyProcessed: true });
+    txSpy.mockRestore();
   });
 });

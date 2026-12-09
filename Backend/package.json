@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
-    "start": "tsx src/server.ts",
+    "start": "node dist/server.js",
     "seed": "tsx src/db/seed.ts",
-    "test": "vitest run"
+    "db:schema": "tsx src/db/applySchema.ts",
+    "db:reset": "tsx src/db/resetDb.ts",
+    "test": "vitest run src/tests",
+    "test:api": "vitest run src/tests/api.test.ts"
   },
   "keywords": [],
   "author": "",

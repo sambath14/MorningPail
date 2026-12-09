@@ -5,13 +5,34 @@ export interface ProductRow {
   name: string;
   unit: string;
   price: number;
+  description: string | null;
   allow_subscription: boolean;
   allow_one_time: boolean;
+  subscription_frequencies: string[];
+  subscription_plan_days: number[];
   active: boolean;
   image_url: string | null;
   category: string;
   is_featured: boolean;
   created_at: Date;
+}
+
+export function toProductDto(row: ProductRow) {
+  return {
+    id: row.id,
+    name: row.name,
+    category: row.category,
+    unit: row.unit,
+    pricePaise: row.price,
+    description: row.description,
+    imageUrl: row.image_url,
+    active: row.active,
+    allowOneTime: row.allow_one_time,
+    allowSubscription: row.allow_subscription,
+    subscriptionFrequencies: row.subscription_frequencies,
+    subscriptionPlanDays: row.subscription_plan_days,
+    isFeatured: row.is_featured,
+  };
 }
 
 export async function listProducts(filters: {
@@ -51,23 +72,29 @@ export async function createProduct(data: {
   name: string;
   unit: string;
   price: number;
+  description?: string | null;
   allow_subscription: boolean;
   allow_one_time: boolean;
+  subscription_frequencies?: string[];
+  subscription_plan_days?: number[];
   active: boolean;
   image_url?: string | null;
   category: string;
   is_featured: boolean;
 }): Promise<ProductRow> {
   const res = await query<ProductRow>(
-    `INSERT INTO products (name, unit, price, allow_subscription, allow_one_time, active, image_url, category, is_featured)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    `INSERT INTO products (name, unit, price, description, allow_subscription, allow_one_time, subscription_frequencies, subscription_plan_days, active, image_url, category, is_featured)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      RETURNING *`,
     [
       data.name,
       data.unit,
       data.price,
+      data.description ?? null,
       data.allow_subscription,
       data.allow_one_time,
+      data.subscription_frequencies ?? ['daily', 'alternate', 'weekdays'],
+      data.subscription_plan_days ?? [7, 14, 28, 30],
       data.active,
       data.image_url ?? null,
       data.category,

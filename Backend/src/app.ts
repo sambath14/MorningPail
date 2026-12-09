@@ -16,10 +16,11 @@ import adminRoutes from './routes/admin.routes';
 
 const app = express();
 
+app.set('trust proxy', 1);
 app.use(helmet());
 app.use(
   cors({
-    origin: env.clientUrl,
+    origin: env.corsOrigins,
     credentials: true,
   })
 );

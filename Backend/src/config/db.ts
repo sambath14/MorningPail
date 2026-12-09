@@ -3,6 +3,9 @@ import { env } from './env';
 
 export const pool = new Pool({
   connectionString: env.databaseUrl,
+  ssl: env.databaseUrl.includes('sslmode=require')
+    ? { rejectUnauthorized: false }
+    : undefined,
 });
 
 export async function query<T extends QueryResultRow = QueryResultRow>(

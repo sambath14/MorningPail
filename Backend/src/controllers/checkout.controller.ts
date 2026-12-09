@@ -7,6 +7,12 @@ import * as checkoutService from '../services/checkout.service';
 import * as offerService from '../services/offer.service';
 import * as streakService from '../services/streak.service';
 
+export const previewOrder = asyncHandler(async (req: Request, res: Response) => {
+  const result = await checkoutService.previewCart(req.user!.id, req.body);
+  const { _internal, ...publicPreview } = result;
+  sendSuccess(res, publicPreview, 'Cart preview calculated');
+});
+
 export const createOrder = asyncHandler(async (req: Request, res: Response) => {
   const result = await checkoutService.createCheckoutOrder(req.user!.id, req.body);
   sendSuccess(res, result, 'Razorpay order created', 201);
@@ -20,6 +26,14 @@ export const verifyPayment = asyncHandler(async (req: Request, res: Response) =>
     razorpaySignature
   );
   sendSuccess(res, result, 'Payment verified and settled');
+});
+
+export const getCheckoutStatus = asyncHandler(async (req: Request, res: Response) => {
+  const result = await checkoutService.getCheckoutStatus(
+    req.user!.id,
+    req.params.paymentId as string
+  );
+  sendSuccess(res, result, 'Checkout status fetched');
 });
 
 export const razorpayWebhook = asyncHandler(async (req: Request, res: Response) => {

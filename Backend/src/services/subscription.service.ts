@@ -84,6 +84,12 @@ export async function createSubscription(
   if (!product.allow_subscription) {
     throw new AppError('Product does not allow subscriptions', 400);
   }
+  if (!product.subscription_frequencies.includes(input.frequency)) {
+    throw new AppError(`Frequency '${input.frequency}' is not allowed for this product`, 400);
+  }
+  if (!product.subscription_plan_days.includes(input.planDays)) {
+    throw new AppError(`Plan duration ${input.planDays} days is not allowed for this product`, 400);
+  }
 
   const { effectiveFrom, afterCutoff } = await getEffectiveFromIST();
   const startDate = input.startDate && input.startDate >= effectiveFrom ? input.startDate : effectiveFrom;

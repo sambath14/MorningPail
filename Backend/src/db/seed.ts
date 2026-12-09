@@ -1,5 +1,6 @@
 import bcrypt from 'bcrypt';
 import { pool, withTransaction } from '../config/db';
+import { env } from '../config/env';
 import { addDaysIST, getISTDateString } from '../utils/istTime';
 
 async function seed() {
@@ -13,12 +14,12 @@ async function seed() {
     );
 
     // 2. Admin
-    const adminHash = await bcrypt.hash('Admin@123', 10);
+    const adminHash = await bcrypt.hash(env.adminPassword, 10);
     await client.query(
       `INSERT INTO users (role, name, email, password_hash)
-       VALUES ('admin', 'MorningPail Admin', 'admin@morningpail.in', $1)
+       VALUES ('admin', 'MorningPail Admin', $1, $2)
        ON CONFLICT (email, role) DO NOTHING`,
-      [adminHash]
+      [env.adminEmail, adminHash]
     );
 
     // 3. Riders
@@ -146,11 +147,11 @@ async function seed() {
 
     // 6. Offers
     await client.query(
-      `INSERT INTO offers (code, title, description, type, value, min_amount, max_discount, per_customer_limit)
+      `INSERT INTO offers (code, title, description, type, discount_type, value, min_amount_paise, max_discount_paise, per_customer_limit)
        VALUES
-       ('WELCOME10', '10% Off First Order', 'Get 10% off up to Rs 50', 'percentage', 10, 10000, 5000, 1),
-       ('RECHARGE50', 'Rs 50 Recharge Bonus', 'Get Rs 50 bonus on Rs 500+ topup', 'recharge_bonus', 5000, 50000, 5000, 2),
-       ('TRIAL7', 'Rs 50 Off 7-Day Trial', 'Flat Rs 50 off on 7-day plan', 'trial', 5000, 15000, 5000, 1)
+       ('WELCOME10', '10% Off First Order', 'Get 10% off up to Rs 50', 'subscription_discount', 'percent', 10, 10000, 5000, 1),
+       ('RECHARGE50', 'Rs 50 Recharge Bonus', 'Get Rs 50 bonus on Rs 500+ topup', 'recharge_bonus', 'flat', 5000, 50000, 5000, 2),
+       ('TRIAL7', 'Rs 50 Off 7-Day Trial', 'Flat Rs 50 off on 7-day plan', 'trial_price', 'flat', 5000, 15000, 5000, 1)
        ON CONFLICT (code) DO NOTHING`
     );
 

@@ -98,6 +98,11 @@ export const listProducts = asyncHandler(async (_req: Request, res: Response) =>
   sendSuccess(res, products, 'Products fetched');
 });
 
+export const getProduct = asyncHandler(async (req: Request, res: Response) => {
+  const product = await productService.getProductById(req.params.id as string);
+  sendSuccess(res, product, 'Product fetched');
+});
+
 export const createProduct = asyncHandler(async (req: Request, res: Response) => {
   const product = await productService.createProduct(req.body);
   sendSuccess(res, product, 'Product created', 201);
@@ -116,6 +121,11 @@ export const deleteProduct = asyncHandler(async (req: Request, res: Response) =>
 export const listOffers = asyncHandler(async (_req: Request, res: Response) => {
   const offers = await adminService.listOffersAdmin();
   sendSuccess(res, offers, 'Offers fetched');
+});
+
+export const getOffer = asyncHandler(async (req: Request, res: Response) => {
+  const offer = await adminService.getOfferAdmin(req.params.id as string);
+  sendSuccess(res, offer, 'Offer fetched');
 });
 
 export const createOffer = asyncHandler(async (req: Request, res: Response) => {

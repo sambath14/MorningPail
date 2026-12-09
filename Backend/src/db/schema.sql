@@ -30,8 +30,11 @@ CREATE TABLE IF NOT EXISTS products (
   name TEXT NOT NULL UNIQUE,
   unit TEXT NOT NULL,
   price INTEGER NOT NULL CHECK (price > 0),
+  description TEXT,
   allow_subscription BOOLEAN NOT NULL DEFAULT true,
   allow_one_time BOOLEAN NOT NULL DEFAULT true,
+  subscription_frequencies TEXT[] NOT NULL DEFAULT ARRAY['daily', 'alternate', 'weekdays'],
+  subscription_plan_days INTEGER[] NOT NULL DEFAULT ARRAY[7, 14, 28, 30],
   active BOOLEAN NOT NULL DEFAULT true,
   image_url TEXT,
   category TEXT NOT NULL,
@@ -148,14 +151,21 @@ CREATE TABLE IF NOT EXISTS offers (
   code TEXT NOT NULL UNIQUE,
   title TEXT NOT NULL,
   description TEXT NOT NULL,
-  type TEXT NOT NULL CHECK (type IN ('percentage', 'fixed', 'trial', 'recharge_bonus', 'free_days')),
+  type TEXT NOT NULL CHECK (type IN ('recharge_bonus', 'subscription_discount', 'trial_price', 'free_days')),
+  discount_type TEXT DEFAULT 'flat' CHECK (discount_type IN ('percent', 'flat')),
   value INTEGER NOT NULL CHECK (value > 0),
-  min_amount INTEGER NOT NULL DEFAULT 0,
-  max_discount INTEGER,
+  min_amount_paise INTEGER NOT NULL DEFAULT 0,
+  max_discount_paise INTEGER,
+  trial_days INTEGER,
+  trial_price_paise INTEGER,
+  free_days INTEGER,
+  plan_days INTEGER[],
+  eligibility TEXT NOT NULL DEFAULT 'all' CHECK (eligibility IN ('all', 'new', 'existing')),
   per_customer_limit INTEGER NOT NULL DEFAULT 1,
+  total_limit INTEGER,
   active BOOLEAN NOT NULL DEFAULT true,
-  valid_from TIMESTAMPTZ,
-  valid_until TIMESTAMPTZ,
+  starts_at TIMESTAMPTZ,
+  ends_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -164,6 +174,7 @@ CREATE TABLE IF NOT EXISTS offer_usages (
   offer_id UUID NOT NULL REFERENCES offers(id) ON DELETE CASCADE,
   customer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   payment_transaction_id UUID REFERENCES payment_transactions(id),
+  discount_amount INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

@@ -1,5 +1,24 @@
 import { z } from 'zod';
 
+export const riderDeliveredSchema = z.object({
+  clientActionId: z.string().min(1),
+  photoBase64: z.string().min(1),
+  lat: z.number().optional(),
+  lng: z.number().optional(),
+  gpsTime: z.string().datetime().optional(),
+  deviceTime: z.string().datetime(),
+  offsetMs: z.number().int().default(0),
+});
+
+export const riderNotDeliveredSchema = z.object({
+  clientActionId: z.string().min(1),
+  reason: z.string().min(1),
+  lat: z.number().optional(),
+  lng: z.number().optional(),
+  deviceTime: z.string().datetime(),
+  offsetMs: z.number().int().default(0),
+});
+
 export const riderSyncSchema = z.object({
   actions: z.array(
     z.object({

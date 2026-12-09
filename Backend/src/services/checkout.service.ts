@@ -3,9 +3,14 @@ import Razorpay from 'razorpay';
 import { env } from '../config/env';
 import { query, withTransaction } from '../config/db';
 import { AppError } from '../utils/errorResponse';
+import { addDaysIST } from '../utils/istTime';
 import { applyWalletEntry } from './wallet.service';
-import { evaluateOffer } from './offer.service';
-import { getEffectiveFromIST } from './subscription.service';
+import { evaluateOffer, listActiveOffers } from './offer.service';
+import {
+  countScheduledDeliveries,
+  Frequency,
+  getEffectiveFromIST,
+} from './subscription.service';
 
 const razorpay =
   env.razorpayKeyId && env.razorpayKeySecret
@@ -23,98 +28,226 @@ export function verifyHmacSignature(payload: string | Buffer, signature: string,
   return crypto.timingSafeEqual(a, b);
 }
 
-export async function createCheckoutOrder(
+export type CartLineInput =
+  | {
+      type: 'subscription';
+      productId: string;
+      qty: number;
+      frequency: Frequency;
+      weekdays?: number[];
+      planDays: 7 | 14 | 28 | 30;
+    }
+  | {
+      type: 'one_time';
+      productId: string;
+      qty: number;
+    }
+  | {
+      type: 'recharge';
+      amountPaise: number;
+    };
+
+export async function previewCart(
   customerId: string,
-  input: {
-    purpose: 'checkout' | 'wallet_topup';
-    walletTopupAmount?: number;
-    subscriptionIds?: string[];
-    oneTimeItems?: { productId: string; quantity: number }[];
-    deliveryDate?: string;
-    offerCode?: string;
-  }
+  input: { lines: CartLineInput[]; offerCode?: string }
 ) {
-  let subscriptionTotal = 0;
-  let oneTimeTotal = 0;
-  const resolvedOneTimeItems: {
-    productId: string;
-    name: string;
-    unit: string;
-    quantity: number;
-    unitPrice: number;
-  }[] = [];
+  const { effectiveFrom, afterCutoff } = await getEffectiveFromIST();
+  const cutoffMsg = afterCutoff
+    ? `Order cutoff passed; starts from ${effectiveFrom}`
+    : undefined;
 
-  if (input.purpose === 'wallet_topup') {
-    if (!input.walletTopupAmount || input.walletTopupAmount < 100) {
-      throw new AppError('Minimum topup amount is 100 paise', 400);
-    }
-    subscriptionTotal = input.walletTopupAmount;
-  } else {
-    if (input.subscriptionIds && input.subscriptionIds.length > 0) {
-      const subRes = await query<{ id: string; total_amount: number }>(
-        `SELECT id, total_amount FROM subscriptions
-         WHERE id = ANY($1::uuid[]) AND customer_id = $2 AND status = 'pending_payment'`,
-        [input.subscriptionIds, customerId]
-      );
-      if (subRes.rows.length !== input.subscriptionIds.length) {
-        throw new AppError('One or more subscriptions not found or not pending payment', 400);
-      }
-      subscriptionTotal = subRes.rows.reduce((sum, s) => sum + s.total_amount, 0);
+  let subscriptionTotalPaise = 0;
+  let oneTimeTotalPaise = 0;
+  let rechargeTotalPaise = 0;
+
+  const resolvedLines: Array<{
+    type: CartLineInput['type'];
+    productId?: string;
+    productName?: string;
+    productUnit?: string;
+    qty: number;
+    deliveries?: number;
+    frequency?: Frequency;
+    planDays?: number;
+    unitPricePaise: number;
+    linePaise: number;
+    effectiveFrom: string;
+    message?: string;
+  }> = [];
+
+  for (const line of input.lines) {
+    if (line.type === 'recharge') {
+      rechargeTotalPaise += line.amountPaise;
+      resolvedLines.push({
+        type: 'recharge',
+        qty: 1,
+        unitPricePaise: line.amountPaise,
+        linePaise: line.amountPaise,
+        effectiveFrom,
+      });
+      continue;
     }
 
-    if (input.oneTimeItems && input.oneTimeItems.length > 0) {
-      for (const item of input.oneTimeItems) {
-        const prodRes = await query<{
-          id: string;
-          name: string;
-          unit: string;
-          price: number;
-          allow_one_time: boolean;
-          active: boolean;
-        }>(`SELECT id, name, unit, price, allow_one_time, active FROM products WHERE id = $1`, [
-          item.productId,
-        ]);
-        const prod = prodRes.rows[0];
-        if (!prod || !prod.active || !prod.allow_one_time) {
-          throw new AppError(`Product ${item.productId} is not available for one-time order`, 400);
-        }
-        oneTimeTotal += prod.price * item.quantity;
-        resolvedOneTimeItems.push({
-          productId: prod.id,
-          name: prod.name,
-          unit: prod.unit,
-          quantity: item.quantity,
-          unitPrice: prod.price,
-        });
+    const prodRes = await query<{
+      id: string;
+      name: string;
+      unit: string;
+      price: number;
+      allow_subscription: boolean;
+      allow_one_time: boolean;
+      subscription_frequencies: string[];
+      subscription_plan_days: number[];
+      active: boolean;
+    }>(`SELECT * FROM products WHERE id = $1`, [line.productId]);
+    const prod = prodRes.rows[0];
+    if (!prod || !prod.active) {
+      throw new AppError(`Product ${line.productId} not found or inactive`, 404);
+    }
+
+    if (line.type === 'subscription') {
+      if (!prod.allow_subscription) {
+        throw new AppError(`${prod.name} does not allow subscriptions`, 400);
       }
+      if (!prod.subscription_frequencies.includes(line.frequency)) {
+        throw new AppError(`Frequency '${line.frequency}' not allowed for ${prod.name}`, 400);
+      }
+      if (!prod.subscription_plan_days.includes(line.planDays)) {
+        throw new AppError(`Plan ${line.planDays} days not allowed for ${prod.name}`, 400);
+      }
+
+      const deliveries = countScheduledDeliveries(effectiveFrom, line.planDays, line.frequency);
+      const linePaise = deliveries * line.qty * prod.price;
+      subscriptionTotalPaise += linePaise;
+      resolvedLines.push({
+        type: 'subscription',
+        productId: prod.id,
+        productName: prod.name,
+        productUnit: prod.unit,
+        qty: line.qty,
+        deliveries,
+        frequency: line.frequency,
+        planDays: line.planDays,
+        unitPricePaise: prod.price,
+        linePaise,
+        effectiveFrom,
+        ...(cutoffMsg ? { message: cutoffMsg } : {}),
+      });
+    } else {
+      if (!prod.allow_one_time) {
+        throw new AppError(`${prod.name} does not allow one-time orders`, 400);
+      }
+      const linePaise = line.qty * prod.price;
+      oneTimeTotalPaise += linePaise;
+      resolvedLines.push({
+        type: 'one_time',
+        productId: prod.id,
+        productName: prod.name,
+        productUnit: prod.unit,
+        qty: line.qty,
+        unitPricePaise: prod.price,
+        linePaise,
+        effectiveFrom,
+        ...(cutoffMsg ? { message: cutoffMsg } : {}),
+      });
     }
   }
 
-  const baseAmount = subscriptionTotal + oneTimeTotal;
+  const baseAmount = subscriptionTotalPaise + rechargeTotalPaise + oneTimeTotalPaise;
   if (baseAmount < 100) {
     throw new AppError('Minimum order amount is 100 paise', 400);
   }
 
   let discountAmount = 0;
-  let bonusAmount = 0;
+  let bonusPaise = 0;
   let offerId: string | null = null;
 
   if (input.offerCode) {
     const evalRes = await evaluateOffer(input.offerCode, customerId, baseAmount);
     discountAmount = evalRes.discountAmount;
-    bonusAmount = evalRes.bonusAmount;
+    bonusPaise = evalRes.bonusAmount;
     offerId = evalRes.offer.id;
   }
 
-  const payableAmount = Math.max(100, baseAmount - discountAmount);
-  const { effectiveFrom } = await getEffectiveFromIST();
+  const payablePaise = Math.max(100, baseAmount - discountAmount);
+  const walletCreditPaise = subscriptionTotalPaise + rechargeTotalPaise + bonusPaise;
+
+  // Build nudges for active offers close to min_amount
+  const activeOffers = await listActiveOffers();
+  const nudges: Array<{ offerId: string; message: string; amountNeededPaise: number }> = [];
+  const fullOffersRes = await query<{ id: string; title: string; min_amount_paise: number }>(
+    `SELECT id, title, min_amount_paise FROM offers WHERE active = true AND min_amount_paise > $1 ORDER BY min_amount_paise ASC LIMIT 2`,
+    [baseAmount]
+  );
+  for (const o of fullOffersRes.rows) {
+    const match = activeOffers.find((a) => a.id === o.id);
+    nudges.push({
+      offerId: o.id,
+      message: match ? `Add more to unlock: ${match.displayText}` : o.title,
+      amountNeededPaise: o.min_amount_paise - baseAmount,
+    });
+  }
+
+  return {
+    lines: resolvedLines,
+    subscriptionTotalPaise,
+    bonusPaise,
+    oneTimeTotalPaise,
+    payablePaise,
+    walletCreditPaise,
+    nudges,
+    _internal: { offerId, discountAmount, effectiveFrom },
+  };
+}
+
+export async function createCheckoutOrder(
+  customerId: string,
+  input: {
+    lines: CartLineInput[];
+    expectedPayablePaise?: number;
+    deliveryDate?: string;
+    offerCode?: string;
+  }
+) {
+  // Verify customer has a confirmed location
+  const userRes = await query<{ address: string | null; lat: number | null; lng: number | null }>(
+    `SELECT address, lat, lng FROM users WHERE id = $1`,
+    [customerId]
+  );
+  const user = userRes.rows[0];
+  if (!user || !user.address || user.lat === null || user.lng === null) {
+    throw new AppError(
+      'Confirmed delivery location is required before checkout',
+      422,
+      undefined,
+      'LOCATION_REQUIRED'
+    );
+  }
+
+  const fullPreview = await previewCart(customerId, input);
+  const { _internal, ...publicPreview } = fullPreview;
+
+  if (
+    input.expectedPayablePaise !== undefined &&
+    publicPreview.payablePaise !== input.expectedPayablePaise
+  ) {
+    throw new AppError(
+      'Cart payable amount has changed',
+      409,
+      undefined,
+      'PRICE_CHANGED',
+      { preview: publicPreview }
+    );
+  }
+
   const deliveryDate =
-    input.deliveryDate && input.deliveryDate >= effectiveFrom ? input.deliveryDate : effectiveFrom;
+    input.deliveryDate && input.deliveryDate >= _internal.effectiveFrom
+      ? input.deliveryDate
+      : _internal.effectiveFrom;
 
   let razorpayOrderId = `order_mock_${crypto.randomUUID().slice(0, 12)}`;
   if (razorpay && !env.razorpayKeyId.includes('placeholder')) {
     const rzpOrder = await razorpay.orders.create({
-      amount: payableAmount,
+      amount: publicPreview.payablePaise,
       currency: 'INR',
       receipt: `mp_${Date.now()}`,
     });
@@ -122,51 +255,63 @@ export async function createCheckoutOrder(
   }
 
   const metadata = {
-    subscriptionIds: input.subscriptionIds ?? [],
-    subscriptionTotal,
-    oneTimeItems: resolvedOneTimeItems,
-    oneTimeTotal,
+    lines: publicPreview.lines,
+    subscriptionTotalPaise: publicPreview.subscriptionTotalPaise,
+    oneTimeTotalPaise: publicPreview.oneTimeTotalPaise,
+    walletCreditPaise: publicPreview.walletCreditPaise,
+    bonusPaise: publicPreview.bonusPaise,
     deliveryDate,
-    offerId,
-    bonusAmount,
+    offerId: _internal.offerId,
+    discountAmount: _internal.discountAmount,
   };
 
-  await query(
+  const insertRes = await query<{ id: string }>(
     `INSERT INTO payment_transactions (customer_id, razorpay_order_id, amount, status, purpose, metadata)
-     VALUES ($1, $2, $3, 'created', $4, $5)`,
-    [customerId, razorpayOrderId, payableAmount, input.purpose, JSON.stringify(metadata)]
+     VALUES ($1, $2, $3, 'created', 'checkout', $4)
+     RETURNING id`,
+    [customerId, razorpayOrderId, publicPreview.payablePaise, JSON.stringify(metadata)]
   );
 
   return {
-    razorpayOrderId,
-    amount: payableAmount,
+    paymentId: insertRes.rows[0].id,
+    orderId: razorpayOrderId,
+    amountPaise: publicPreview.payablePaise,
     currency: 'INR',
     keyId: env.razorpayKeyId,
   };
 }
 
-export async function settlePayment(
-  razorpayOrderId: string,
-  razorpayPaymentId: string
-) {
+export async function settlePayment(razorpayOrderId: string, razorpayPaymentId: string) {
   return withTransaction(async (client) => {
     const txRes = await client.query<{
       id: string;
       customer_id: string;
       amount: number;
       status: string;
-      purpose: string;
       metadata: {
-        subscriptionIds?: string[];
-        subscriptionTotal?: number;
-        oneTimeItems?: unknown[];
-        oneTimeTotal?: number;
+        lines?: Array<{
+          type: 'subscription' | 'one_time' | 'recharge';
+          productId?: string;
+          productName?: string;
+          productUnit?: string;
+          qty: number;
+          deliveries?: number;
+          frequency?: Frequency;
+          planDays?: number;
+          unitPricePaise: number;
+          linePaise: number;
+          effectiveFrom: string;
+        }>;
+        subscriptionTotalPaise?: number;
+        oneTimeTotalPaise?: number;
+        walletCreditPaise?: number;
+        bonusPaise?: number;
         deliveryDate?: string;
         offerId?: string | null;
-        bonusAmount?: number;
+        discountAmount?: number;
       };
     }>(
-      `SELECT id, customer_id, amount, status, purpose, metadata
+      `SELECT id, customer_id, amount, status, metadata
        FROM payment_transactions
        WHERE razorpay_order_id = $1 FOR UPDATE`,
       [razorpayOrderId]
@@ -177,11 +322,13 @@ export async function settlePayment(
       throw new AppError('Payment transaction not found', 404);
     }
 
+    const meta = tx.metadata;
+    const walletCreditPaise = meta.walletCreditPaise ?? 0;
+
     if (tx.status === 'paid') {
-      return { alreadyProcessed: true, transactionId: tx.id };
+      return { status: 'paid' as const, walletCreditPaise, alreadyProcessed: true };
     }
 
-    // Ensure razorpay_payment_id is unique
     await client.query(
       `UPDATE payment_transactions
        SET status = 'paid', razorpay_payment_id = $1, paid_at = now()
@@ -189,17 +336,13 @@ export async function settlePayment(
       [razorpayPaymentId, tx.id]
     );
 
-    const meta = tx.metadata;
-    const subTotal = meta.subscriptionTotal ?? 0;
-    const bonus = meta.bonusAmount ?? 0;
-
-    // 1. Credit wallet for subscription items / topup + bonus
-    if (subTotal > 0) {
+    const creditBase = walletCreditPaise - (meta.bonusPaise ?? 0);
+    if (creditBase > 0) {
       await applyWalletEntry(
         {
           customerId: tx.customer_id,
           type: 'credit',
-          amount: subTotal,
+          amount: creditBase,
           source: 'razorpay',
           reason: `Razorpay payment ${razorpayPaymentId}`,
           idempotencyKey: `rzp:${razorpayPaymentId}`,
@@ -207,12 +350,13 @@ export async function settlePayment(
         client
       );
     }
-    if (bonus > 0) {
+
+    if ((meta.bonusPaise ?? 0) > 0) {
       await applyWalletEntry(
         {
           customerId: tx.customer_id,
           type: 'credit',
-          amount: bonus,
+          amount: meta.bonusPaise!,
           source: 'bonus',
           reason: `Offer bonus for payment ${razorpayPaymentId}`,
           idempotencyKey: `rzp_bonus:${razorpayPaymentId}`,
@@ -221,18 +365,40 @@ export async function settlePayment(
       );
     }
 
-    // 2. Activate subscriptions
-    if (meta.subscriptionIds && meta.subscriptionIds.length > 0) {
-      await client.query(
-        `UPDATE subscriptions
-         SET status = 'active', updated_at = now()
-         WHERE id = ANY($1::uuid[]) AND customer_id = $2 AND status = 'pending_payment'`,
-        [meta.subscriptionIds, tx.customer_id]
-      );
+    // Activate subscriptions & create one-time orders from lines
+    const oneTimeItems: unknown[] = [];
+    for (const line of meta.lines ?? []) {
+      if (line.type === 'subscription' && line.productId && line.frequency && line.planDays && line.deliveries) {
+        const endDate = addDaysIST(line.effectiveFrom, line.planDays - 1);
+        await client.query(
+          `INSERT INTO subscriptions
+           (customer_id, product_id, quantity, frequency, plan_days, start_date, end_date, unit_price, total_deliveries, total_amount, status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'active')`,
+          [
+            tx.customer_id,
+            line.productId,
+            line.qty,
+            line.frequency,
+            line.planDays,
+            line.effectiveFrom,
+            endDate,
+            line.unitPricePaise,
+            line.deliveries,
+            line.linePaise,
+          ]
+        );
+      } else if (line.type === 'one_time' && line.productId) {
+        oneTimeItems.push({
+          productId: line.productId,
+          name: line.productName,
+          unit: line.productUnit,
+          quantity: line.qty,
+          unitPrice: line.unitPricePaise,
+        });
+      }
     }
 
-    // 3. Create paid one-time order (NEVER touch wallet)
-    if (meta.oneTimeItems && meta.oneTimeItems.length > 0 && meta.oneTimeTotal) {
+    if (oneTimeItems.length > 0 && (meta.oneTimeTotalPaise ?? 0) > 0) {
       await client.query(
         `INSERT INTO one_time_orders
          (customer_id, delivery_date, items, total_amount, status, razorpay_order_id, razorpay_payment_id)
@@ -241,24 +407,23 @@ export async function settlePayment(
         [
           tx.customer_id,
           meta.deliveryDate,
-          JSON.stringify(meta.oneTimeItems),
-          meta.oneTimeTotal,
+          JSON.stringify(oneTimeItems),
+          meta.oneTimeTotalPaise,
           razorpayOrderId,
           razorpayPaymentId,
         ]
       );
     }
 
-    // 4. Record offer usage
     if (meta.offerId) {
       await client.query(
-        `INSERT INTO offer_usages (offer_id, customer_id, payment_transaction_id)
-         VALUES ($1, $2, $3)`,
-        [meta.offerId, tx.customer_id, tx.id]
+        `INSERT INTO offer_usages (offer_id, customer_id, payment_transaction_id, discount_amount)
+         VALUES ($1, $2, $3, $4)`,
+        [meta.offerId, tx.customer_id, tx.id, meta.discountAmount ?? 0]
       );
     }
 
-    return { alreadyProcessed: false, transactionId: tx.id };
+    return { status: 'paid' as const, walletCreditPaise, alreadyProcessed: false };
   });
 }
 
@@ -275,5 +440,18 @@ export async function verifyAndSettle(
   if (!valid) {
     throw new AppError('Invalid Razorpay signature', 400);
   }
-  return settlePayment(razorpayOrderId, razorpayPaymentId);
+  const res = await settlePayment(razorpayOrderId, razorpayPaymentId);
+  return { status: res.status, walletCreditPaise: res.walletCreditPaise };
+}
+
+export async function getCheckoutStatus(customerId: string, paymentId: string) {
+  const res = await query<{ status: 'created' | 'paid' | 'failed' }>(
+    `SELECT status FROM payment_transactions WHERE id = $1 AND customer_id = $2`,
+    [paymentId, customerId]
+  );
+  if (res.rows.length === 0) {
+    throw new AppError('Payment not found', 404);
+  }
+  const raw = res.rows[0].status;
+  return { status: raw === 'created' ? 'pending' : raw };
 }

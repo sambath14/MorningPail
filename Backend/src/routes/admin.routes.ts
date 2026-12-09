@@ -43,12 +43,14 @@ router.patch('/riders/:id/route-order', validate(updateRouteOrderSchema), adminC
 
 // Products
 router.get('/products', adminController.listProducts);
+router.get('/products/:id', adminController.getProduct);
 router.post('/products', validate(createProductSchema), adminController.createProduct);
 router.patch('/products/:id', validate(updateProductSchema), adminController.updateProduct);
 router.delete('/products/:id', adminController.deleteProduct);
 
 // Offers
 router.get('/offers', adminController.listOffers);
+router.get('/offers/:id', adminController.getOffer);
 router.post('/offers', validate(createOfferSchema), adminController.createOffer);
 router.patch('/offers/:id', validate(updateOfferSchema), adminController.updateOffer);
 router.delete('/offers/:id', adminController.deleteOffer);
