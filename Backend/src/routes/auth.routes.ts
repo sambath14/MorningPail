@@ -10,6 +10,7 @@ const router = Router();
 
 router.post('/admin/login', validate(adminLoginSchema), authController.adminLogin);
 router.post('/login', validate(otpLoginSchema), authController.otpLogin);
+router.post('/logout', authenticate, validate(authController.logoutSchema), authController.logout);
 router.get('/me', authenticate, authController.getMe);
 router.patch('/location', authenticate, authorize('customer'), validate(updateCustomerLocationSchema), authController.updateMyLocation);
 router.post('/admin/riders', authenticate, authorize('admin'), validate(createRiderSchema), authController.createRider);

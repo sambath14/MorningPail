@@ -269,11 +269,14 @@ export interface NotificationItem {
   title: string;
   body: string;
   type: string;
+  isRead: boolean;
   readAt: string | null;
   createdAt: string;
+  data: Record<string, string> | null;
 }
 
 export interface NotificationsResponse extends ApiPaginatedSuccess<NotificationItem> {
+  notifications: NotificationItem[];
   unreadCount: number;
 }
 

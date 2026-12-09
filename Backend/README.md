@@ -39,6 +39,7 @@ Set these in the Render Dashboard (**Environment** tab):
 | `RAZORPAY_KEY_SECRET` | Razorpay key secret |
 | `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook signing secret |
 | `JOB_SECRET` | Secret header value for `/api/internal/jobs/tick` |
+| `FIREBASE_SERVICE_ACCOUNT` | Optional single-line JSON Firebase service-account value for customer push notifications; `private_key` escaped newlines are supported. Push is disabled with a warning when unset. |
 
 ### 3. Apply Schema & Seed Hosted Database (Neon)
 Run once from your local machine pointing `DATABASE_URL` at your Neon database:

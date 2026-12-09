@@ -127,6 +127,67 @@ describe('Backend API Integration', { timeout: 20000 }, () => {
       expect(unknownRider.status).toBe(404);
     });
 
+    it('registers FCM tokens on customer login and removes them on logout', async () => {
+      const phone = `92${String(Date.now()).slice(-8)}`;
+      const firstFcmToken = `api-test-token-one-${phone}`;
+      const secondFcmToken = `api-test-token-two-${phone}`;
+      createdCustomerPhones.push(phone);
+
+      const firstLogin = await request('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          phone,
+          otp: env.mockOtp,
+          role: 'customer',
+          fcmToken: firstFcmToken,
+        }),
+      });
+      expect(firstLogin.status).toBe(200);
+      const customerId = firstLogin.body.data.user.id;
+
+      const secondLogin = await request('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          phone,
+          otp: env.mockOtp,
+          role: 'customer',
+          fcmToken: secondFcmToken,
+        }),
+      });
+      expect(secondLogin.status).toBe(200);
+      const authHeaders = { Authorization: `Bearer ${secondLogin.body.data.token}` };
+
+      const registered = await pool.query(
+        `SELECT token FROM customer_fcm_tokens
+         WHERE customer_id = $1 AND active = true ORDER BY token`,
+        [customerId]
+      );
+      expect(registered.rows.map((row) => row.token)).toEqual([firstFcmToken, secondFcmToken]);
+
+      const removeOne = await request('/api/auth/logout', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ fcmToken: firstFcmToken }),
+      });
+      expect(removeOne.status).toBe(200);
+      const remaining = await pool.query(
+        `SELECT token FROM customer_fcm_tokens WHERE customer_id = $1 AND active = true`,
+        [customerId]
+      );
+      expect(remaining.rows.map((row) => row.token)).toEqual([secondFcmToken]);
+
+      const removeAll = await request('/api/auth/logout', {
+        method: 'POST',
+        headers: authHeaders,
+      });
+      expect(removeAll.status).toBe(200);
+      const afterLogout = await pool.query(
+        `SELECT token FROM customer_fcm_tokens WHERE customer_id = $1 AND active = true`,
+        [customerId]
+      );
+      expect(afterLogout.rows).toHaveLength(0);
+    });
+
     it('enforces 401 unauthenticated and 403 cross-role access', async () => {
       expect((await request('/api/admin/dashboard')).status).toBe(401);
       expect((await request('/api/auth/me')).status).toBe(401);
@@ -326,6 +387,172 @@ describe('Backend API Integration', { timeout: 20000 }, () => {
       const offers = await request('/api/offers');
       expect(offers.status).toBe(200);
       expect(offers.body.data[0]).toHaveProperty('displayText');
+    });
+
+    it('serves empty customer profile and notification states, validates address updates, and marks notifications read', async () => {
+      const phone = `93${String(Date.now()).slice(-8)}`;
+      createdCustomerPhones.push(phone);
+      const login = await request('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ phone, otp: env.mockOtp, role: 'customer' }),
+      });
+      expect(login.status).toBe(200);
+      const customerId = login.body.data.user.id;
+      const headers = { Authorization: `Bearer ${login.body.data.token}` };
+
+      await pool.query(`DELETE FROM notifications WHERE user_id = $1`, [customerId]);
+
+      const profile = await request('/api/customer/profile', { headers });
+      expect(profile.status).toBe(200);
+      expect(profile.body.data).toMatchObject({
+        id: customerId,
+        role: 'customer',
+        phone,
+        email: null,
+        address: null,
+        lat: null,
+        lng: null,
+        deliveryInstructions: null,
+        locationConfirmed: false,
+      });
+      for (const field of [
+        'name',
+        'phone',
+        'email',
+        'address',
+        'lat',
+        'lng',
+        'deliveryInstructions',
+        'locationConfirmed',
+      ]) {
+        expect(profile.body.data).toHaveProperty(field);
+      }
+
+      const emptyNotifications = await request('/api/customer/notifications', { headers });
+      expect(emptyNotifications.status).toBe(200);
+      expect(emptyNotifications.body.data).toEqual([]);
+      expect(emptyNotifications.body.notifications).toEqual([]);
+      expect(emptyNotifications.body.unreadCount).toBe(0);
+
+      const invalidAddress = await request('/api/customer/location', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ address: '  ', lat: 95, lng: 200 }),
+      });
+      expect(invalidAddress.status).toBe(400);
+      expect(invalidAddress.body.code).toBe('VALIDATION_ERROR');
+
+      const savedAddress = await request('/api/customer/location', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          address: '  100 Test Street, Bengaluru  ',
+          lat: 12.9716,
+          lng: 77.5946,
+        }),
+      });
+      expect(savedAddress.status).toBe(200);
+      expect(savedAddress.body.data).toMatchObject({
+        id: customerId,
+        role: 'customer',
+        address: '100 Test Street, Bengaluru',
+        lat: 12.9716,
+        lng: 77.5946,
+        deliveryInstructions: null,
+        locationConfirmed: true,
+      });
+      expect(savedAddress.body.data).toHaveProperty('phone', phone);
+      expect(savedAddress.body.data).toHaveProperty('email', null);
+
+      const invalidProfileUpdate = await request('/api/customer/profile', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ address: '  ' }),
+      });
+      expect(invalidProfileUpdate.status).toBe(400);
+      expect(invalidProfileUpdate.body.code).toBe('VALIDATION_ERROR');
+
+      const profileUpdate = await request('/api/customer/profile', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ deliveryInstructions: 'Leave at the door' }),
+      });
+      expect(profileUpdate.status).toBe(200);
+      expect(profileUpdate.body.data.address).toBe('100 Test Street, Bengaluru');
+      expect(profileUpdate.body.data.deliveryInstructions).toBe('Leave at the door');
+
+      const inserted = await pool.query<{ id: string }>(
+        `INSERT INTO notifications (user_id, title, body, type)
+         VALUES ($1, $2, $3, $4) RETURNING id`,
+        [customerId, 'Test notice', 'Notification body', 'test']
+      );
+      const notificationId = inserted.rows[0].id;
+      const notificationList = await request('/api/notifications?page=1&limit=10', { headers });
+      expect(notificationList.status).toBe(200);
+      expect(notificationList.body.unreadCount).toBe(1);
+      expect(notificationList.body.notifications).toHaveLength(1);
+      expect(notificationList.body.notifications[0]).toMatchObject({
+        id: notificationId,
+        title: 'Test notice',
+        body: 'Notification body',
+        type: 'test',
+        isRead: false,
+        readAt: null,
+        data: null,
+      });
+      expect(notificationList.body.notifications[0].createdAt).toEqual(expect.any(String));
+
+      const invalidNotificationId = await request('/api/customer/notifications/read', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ id: 'not-a-uuid' }),
+      });
+      expect(invalidNotificationId.status).toBe(400);
+      expect(invalidNotificationId.body.code).toBe('VALIDATION_ERROR');
+
+      const missingNotification = await request('/api/customer/notifications/read', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ id: '00000000-0000-0000-0000-000000000000' }),
+      });
+      expect(missingNotification.status).toBe(404);
+
+      const markRead = await request('/api/customer/notifications/read', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ id: notificationId }),
+      });
+      expect(markRead.status).toBe(200);
+      expect(markRead.body.data.updatedCount).toBe(1);
+
+      const secondNotification = await pool.query<{ id: string }>(
+        `INSERT INTO notifications (user_id, title, body, type)
+         VALUES ($1, $2, $3, $4) RETURNING id`,
+        [customerId, 'Second notice', 'Second notification body', 'test']
+      );
+      const markAll = await request('/api/notifications/read', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ all: true }),
+      });
+      expect(markAll.status).toBe(200);
+      expect(markAll.body.data.updatedCount).toBe(1);
+
+      const finalNotifications = await request('/api/customer/notifications', { headers });
+      expect(finalNotifications.body.unreadCount).toBe(0);
+      expect(finalNotifications.body.notifications).toHaveLength(2);
+      expect(
+        finalNotifications.body.notifications.find(
+          (item: { id: string }) => item.id === secondNotification.rows[0].id
+        ).isRead
+      ).toBe(true);
+
+      const invalidReadRequest = await request('/api/customer/notifications/read', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ all: false }),
+      });
+      expect(invalidReadRequest.status).toBe(400);
     });
 
     it('fetches customer wallet, ledger, subscriptions, orders, and streak', async () => {

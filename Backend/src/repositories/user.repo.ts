@@ -28,9 +28,7 @@ export function toUserDto(user: UserRow) {
     lat: user.lat ?? null,
     lng: user.lng ?? null,
     deliveryInstructions: user.delivery_instructions ?? null,
-    locationConfirmed: Boolean(
-      user.location_confirmed || (user.address !== null && user.lat !== null && user.lng !== null)
-    ),
+    locationConfirmed: Boolean(user.address && user.lat !== null && user.lng !== null),
   };
 }
 

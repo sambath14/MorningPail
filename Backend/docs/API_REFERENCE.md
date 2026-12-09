@@ -32,9 +32,10 @@
 | Method & Path | Screen / Caller | Auth / Role | Purpose | What It Does |
 | --- | --- | --- | --- | --- |
 | `POST /api/admin/auth/login`<br>*(alias: `POST /api/auth/admin/login`)* | **CRM — Login Screen** | Public | Admin sign-in | Validates `email` + `password` against `users` (`role = 'admin'`) via `bcrypt`, returns `{ token, user }`. Returns `401` on bad credentials. |
-| `POST /api/auth/login` | **Consumer App — Login Screen**<br>**Rider App — Login Screen** | Public | Phone + OTP login | Accepts `{ phone, otp, role: "customer" \| "rider", name? }`. Verifies `otp === MOCK_OTP`. If `role = "customer"` and phone is new, creates the customer + empty wallet. If `role = "rider"` and phone is not found, returns `404` (riders are admin-created only). Returns `{ token, user }`. |
+| `POST /api/auth/login` | **Consumer App — Login Screen**<br>**Rider App — Login Screen** | Public | Phone + OTP login | Accepts `{ phone, otp, role: "customer" \| "rider", name?, fcmToken? }`. Verifies `otp === MOCK_OTP`. Customer login registers an optional `fcmToken`, logs a `LOGIN` notification, and attempts a welcome push; push failures never block login. Rider behavior is unchanged. |
 | `GET /api/auth/me` | **Consumer / Rider / CRM — App Bootstrap & Profile** | Any authenticated user | Fetch current user | Returns the logged-in user's `id`, `role`, `name`, `phone`, `email`, `address`, `lat`, `lng`. |
 | `PATCH /api/customer/location`<br>*(alias: `PATCH /api/auth/location`)* | **Consumer App — Address / Map Pin Screen** | `customer` | Save confirmed delivery location | Accepts `{ address, lat, lng }` and updates the customer's location so checkout does not reject with `422 LOCATION_REQUIRED`. |
+| `POST /api/auth/logout` | **Consumer / Rider — Logout** | Any authenticated user | Log out and remove customer device token | Customer accepts optional `{ fcmToken }` to remove that device, or omits it to remove all customer tokens. Rider/admin calls do not affect customer tokens. JWTs are stateless and expire normally. |
 | `POST /api/auth/admin/riders` | **CRM — Riders Screen** | `admin` | Create rider account | Accepts `{ name, phone }` and creates a new `rider` user (`409` if phone already exists for `rider`). |
 
 ---
@@ -48,6 +49,13 @@
 | `GET /api/offers` | **Home — Offers Banner / Carousel** | Public | List active home offers | Returns currently valid active offers as `[{ id, title, type, discountType, value, displayText }]` (server-built `displayText`, e.g. `"10% off on ₹100+ (up to ₹50)"`). |
 | `GET /api/settings` | **Home / Cart — Cutoff Info** | Public | Read cutoff & lockout times | Returns `{ order_cutoff_ist, rider_lockout_ist }` (e.g. `"20:00"`, `"07:00"`). |
 | `GET /api/streak` | **Home / Rewards — Streak Card** | `customer` | View delivery streak | Returns `{ current_streak, longest_streak, last_delivered_date, milestones }` (milestones at `7`, `30`, `90` days). |
+
+### Customer Profile & Address
+| Method & Path | Screen | Auth / Role | Purpose | What It Does |
+| --- | --- | --- | --- | --- |
+| `GET /api/customer/profile` | **Profile / Address Screen** | `customer` | Fetch profile and primary address | Returns a stable profile DTO; an unset primary address is `address: null`, `lat: null`, `lng: null`, `deliveryInstructions: null`, and `locationConfirmed: false`. |
+| `PATCH /api/customer/profile` | **Profile Screen** | `customer` | Update profile/address fields | Accepts optional `name`, `address`, `lat`, `lng`, and `deliveryInstructions`; explicit `null` clears nullable address/location fields. Returns the complete saved profile DTO. Invalid values return `400 VALIDATION_ERROR`. |
+| `PATCH /api/customer/location`<br>*(alias: `PATCH /api/auth/location`)* | **Address / Map Pin Screen** | `customer` | Save primary delivery address | Accepts `{ address, lat, lng }`, validates non-empty address and coordinate ranges, and returns the same complete profile DTO as `GET /api/customer/profile`. |
 
 ### Cart Preview & Checkout (Razorpay)
 | Method & Path | Screen | Auth / Role | Purpose | What It Does |
@@ -77,6 +85,8 @@
 | --- | --- | --- | --- | --- |
 | `GET /api/customer/orders`<br>*(alias: `GET /api/orders`)* | **My Orders Screen** | `customer` | List one-time orders | Returns all one-time orders for the logged-in customer. |
 | `POST /api/customer/orders/:id/cancel`<br>*(alias: `POST /api/orders/:id/cancel`)* | **Order Detail — Cancel** | `customer` | Cancel & refund to wallet | Allowed only for `paid` orders scheduled `>= effectiveFrom` (before cutoff). Marks order `cancelled` and credits `total_amount` to customer's wallet via `applyWalletEntry` (`source: "refund"`, `idempotencyKey: "refund:<orderId>"`). |
+| `GET /api/customer/notifications`<br>*(alias: `GET /api/notifications`)* | **Notifications Screen** | `customer` | List notifications and unread count | Returns a paged array in `data` and `notifications`, including an empty array and `unreadCount: 0` when none exist. Each item has `id`, `title`, `body`, `type`, `isRead`, `readAt`, `createdAt`, and `data`. |
+| `POST /api/customer/notifications/read`<br>*(alias: `POST /api/notifications/read`)* | **Notifications Screen** | `customer` | Mark one or all notifications read | Accepts `{ id }` or `{ all: true }`; malformed payloads/IDs return `400`, missing or non-owned IDs return `404`. |
 
 ---
 
@@ -85,9 +95,9 @@
 | Method & Path | Screen | Auth / Role | Purpose | What It Does |
 | --- | --- | --- | --- | --- |
 | `GET /api/rider/route` | **Rider — Today's Route Screen** | `rider` | Fetch today's delivery stops | Lazily creates today's `deliveries` rows for active (unskipped/unpaused) subscriptions and `paid` one-time orders assigned to this rider, then returns all stops with customer name, phone, address, `lat`/`lng`, product, and status. |
-| `POST /api/rider/stops/:deliveryId/delivered` | **Rider — Stop Proof & Deliver** | `rider` | Mark single stop delivered | Accepts `{ clientActionId, photoBase64, lat?, lng?, gpsTime?, deviceTime, offsetMs }`. Verifies rider ownership, dedupes `clientActionId`, enforces `rider_lockout_ist`, debits wallet for `subscription` (`delivery:<id>`) or marks `one_time_orders` `delivered` (never touches wallet for one-time), saves `delivery_proofs`, updates streak. Returns `{ result: "accepted" \| "duplicate" \| "rejected", reason?, stopStatus }`. |
+| `POST /api/rider/stops/:deliveryId/delivered` | **Rider — Stop Proof & Deliver** | `rider` | Mark single stop delivered | Accepts `{ clientActionId, photoBase64, lat?, lng?, gpsTime?, deviceTime, offsetMs }`. Verifies rider ownership, dedupes `clientActionId`, enforces `rider_lockout_ist`, debits wallet for `subscription` (`delivery:<id>`) or marks `one_time_orders` `delivered` (never touches wallet for one-time), saves `delivery_proofs`, updates streak, then logs and sends one `DELIVERY_COMPLETED` customer notification after commit. |
 | `POST /api/rider/stops/:deliveryId/not-delivered` | **Rider — Mark Missed / Issue** | `rider` | Mark single stop not delivered | Accepts `{ clientActionId, reason, lat?, lng?, deviceTime, offsetMs }`. Refunds `one_time` orders to wallet (`refund:<orderId>`) and resets customer `current_streak` to `0`. Returns `{ result, reason?, stopStatus }`. |
-| `POST /api/rider/sync` | **Rider — Offline Queue Sync** | `rider` | Batch sync queued actions | Accepts `{ actions: [...] }` (same rules as single-stop endpoints: dedupes `clientActionId`, checks rider ownership, rejects reassigned stops, checks lockout on `deviceTime + offsetMinutes` & `gpsTime`). |
+| `POST /api/rider/sync` | **Rider — Offline Queue Sync** | `rider` | Batch sync queued actions | Accepts `{ actions: [...] }` (same rules as single-stop endpoints: dedupes `clientActionId`, checks rider ownership, rejects reassigned stops, checks lockout on `deviceTime + offsetMinutes` & `gpsTime`). An accepted delivered action logs and sends `DELIVERY_COMPLETED` only once; push failure does not alter the delivery result. |
 
 ---
 
@@ -150,4 +160,4 @@ All endpoints below require `Authorization: Bearer <admin_jwt>` (`role = 'admin'
 | Method & Path | Caller | Auth / Security | Purpose | What It Does |
 | --- | --- | --- | --- | --- |
 | `POST /api/webhooks/razorpay` | **Razorpay Servers** | `x-razorpay-signature` HMAC-SHA256 (raw body) | Async payment settlement | Verifies raw body signature against `RAZORPAY_WEBHOOK_SECRET` using `crypto.timingSafeEqual`. On `payment.captured`, runs the same idempotent `settlePayment` transaction as `/checkout/verify`. |
-| `POST /api/internal/jobs/tick` | **cron-job.org** (every 5 min) | `x-internal-secret: <JOB_SECRET>` header | Daily lifecycle tick | Claims `(job = 'daily_tick', run_date = today_IST)` in `job_runs` via `INSERT ... ON CONFLICT DO NOTHING RETURNING id` so it executes at most once per day. Marks expired subscriptions `completed` and resumes `paused` subscriptions whose `pause_end < today`. |
+| `POST /api/internal/jobs/tick` | **cron-job.org** (every 5 min) | `x-internal-secret: <JOB_SECRET>` header | Wallet warning + daily lifecycle tick | Checks active, currently running subscriptions on every tick; sends at most one low-wallet warning per customer per 24 hours. Daily lifecycle changes remain guarded by `(job = 'daily_tick', run_date = today_IST)` in `job_runs`. Daily cost in paise is `Σ(quantity × unit_price × frequency factor)`, with factors `daily=1`, `alternate=1/2`, and `weekdays=5/7`; paused, cancelled, inactive-customer, not-yet-started, and expired subscriptions are excluded. |

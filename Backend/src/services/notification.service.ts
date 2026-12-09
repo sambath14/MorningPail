@@ -1,4 +1,5 @@
 import { query } from '../config/db';
+import { AppError } from '../utils/errorResponse';
 
 export async function createNotification(
   userId: string,
@@ -20,8 +21,8 @@ export async function listNotifications(userId: string, page = 1, limit = 20) {
       title: string;
       body: string;
       type: string;
-      read_at: Date | null;
-      created_at: Date;
+      read_at: Date | string | null;
+      created_at: Date | string;
     }>(
       `SELECT id, title, body, type, read_at, created_at
        FROM notifications
@@ -45,11 +46,13 @@ export async function listNotifications(userId: string, page = 1, limit = 20) {
       title: r.title,
       body: r.body,
       type: r.type,
-      readAt: r.read_at ? r.read_at.toISOString() : null,
-      createdAt: r.created_at.toISOString(),
+      isRead: r.read_at !== null,
+      readAt: r.read_at ? new Date(r.read_at).toISOString() : null,
+      createdAt: new Date(r.created_at).toISOString(),
+      data: null,
     })),
-    total: Number(countRes.rows[0].count),
-    unreadCount: Number(unreadRes.rows[0].count),
+    total: Number(countRes.rows[0]?.count ?? 0),
+    unreadCount: Number(unreadRes.rows[0]?.count ?? 0),
     page,
     limit,
   };
@@ -64,11 +67,16 @@ export async function markNotificationsRead(userId: string, input: { id?: string
     return { updatedCount: res.rowCount ?? 0 };
   }
   if (input.id) {
-    const res = await query(
-      `UPDATE notifications SET read_at = now() WHERE id = $1 AND user_id = $2 AND read_at IS NULL`,
+    const res = await query<{ id: string }>(
+      `UPDATE notifications SET read_at = COALESCE(read_at, now())
+       WHERE id = $1 AND user_id = $2
+       RETURNING id`,
       [input.id, userId]
     );
-    return { updatedCount: res.rowCount ?? 0 };
+    if (res.rows.length === 0) {
+      throw new AppError('Notification not found', 404);
+    }
+    return { updatedCount: res.rows.length };
   }
-  return { updatedCount: 0 };
+  throw new AppError('Either id or all: true is required', 400, undefined, 'VALIDATION_ERROR');
 }

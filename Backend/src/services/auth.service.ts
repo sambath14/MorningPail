@@ -4,6 +4,8 @@ import { query } from '../config/db';
 import { AppError } from '../utils/errorResponse';
 import { generateToken } from '../utils/generateToken';
 import * as userRepo from '../repositories/user.repo';
+import { notifyCustomer } from './customer-notification.service';
+import { registerCustomerFcmToken } from './fcm.service';
 
 export async function loginAdmin(email: string, password: string) {
   const admin = await userRepo.findAdminByEmail(email);
@@ -25,7 +27,8 @@ export async function loginWithOtp(
   phone: string,
   otp: string,
   role: 'customer' | 'rider',
-  name?: string
+  name?: string,
+  fcmToken?: string
 ) {
   if (otp !== env.mockOtp) {
     throw new AppError('Invalid OTP', 401);
@@ -45,6 +48,22 @@ export async function loginWithOtp(
 
   if (!user.active) {
     throw new AppError('Account is inactive', 403);
+  }
+
+  if (role === 'customer') {
+    if (fcmToken) {
+      try {
+        await registerCustomerFcmToken(user.id, fcmToken);
+      } catch (error) {
+        console.error('Failed to register customer FCM token during login.', error);
+      }
+    }
+    await notifyCustomer(user.id, {
+      title: 'Welcome back to MorningPail',
+      body: 'You have signed in to your MorningPail account.',
+      type: 'login',
+      data: { type: 'LOGIN' },
+    });
   }
 
   const token = generateToken({ id: user.id, role: user.role });
@@ -75,9 +94,9 @@ export async function updateCustomerProfile(
   userId: string,
   input: {
     name?: string;
-    address?: string;
-    lat?: number;
-    lng?: number;
+    address?: string | null;
+    lat?: number | null;
+    lng?: number | null;
     deliveryInstructions?: string | null;
   }
 ) {
@@ -86,31 +105,39 @@ export async function updateCustomerProfile(
     throw new AppError('User not found', 404);
   }
 
-  const nextAddress = input.address ?? existing.address;
-  const nextLat = input.lat ?? existing.lat;
-  const nextLng = input.lng ?? existing.lng;
+  const nextAddress = input.address === undefined ? existing.address : input.address;
+  const nextLat = input.lat === undefined ? existing.lat : input.lat;
+  const nextLng = input.lng === undefined ? existing.lng : input.lng;
   const locationConfirmed = Boolean(nextAddress && nextLat !== null && nextLng !== null);
 
   const res = await query<userRepo.UserRow>(
     `UPDATE users
-     SET name = COALESCE($1, name),
-         address = COALESCE($2, address),
-         lat = COALESCE($3, lat),
-         lng = COALESCE($4, lng),
-         delivery_instructions = COALESCE($5, delivery_instructions),
-         location_confirmed = $6
-     WHERE id = $7
+     SET name = CASE WHEN $1::boolean THEN $2 ELSE name END,
+         address = CASE WHEN $3::boolean THEN $4 ELSE address END,
+         lat = CASE WHEN $5::boolean THEN $6 ELSE lat END,
+         lng = CASE WHEN $7::boolean THEN $8 ELSE lng END,
+         delivery_instructions = CASE WHEN $9::boolean THEN $10 ELSE delivery_instructions END,
+         location_confirmed = $11
+     WHERE id = $12 AND role = 'customer'
      RETURNING *`,
     [
+      input.name !== undefined,
       input.name ?? null,
+      input.address !== undefined,
       input.address ?? null,
+      input.lat !== undefined,
       input.lat ?? null,
+      input.lng !== undefined,
       input.lng ?? null,
-      input.deliveryInstructions === undefined ? null : input.deliveryInstructions,
+      input.deliveryInstructions !== undefined,
+      input.deliveryInstructions ?? null,
       locationConfirmed,
       userId,
     ]
   );
 
+  if (res.rows.length === 0) {
+    throw new AppError('Customer not found', 404);
+  }
   return userRepo.toUserDto(res.rows[0]);
 }

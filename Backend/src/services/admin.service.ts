@@ -5,6 +5,7 @@ import { getSetting } from '../repositories/settings.repo';
 import { isScheduledDeliveryDate, Frequency } from './subscription.service';
 import { OfferRow, toAdminOfferDto } from './offer.service';
 import { applyWalletEntry } from './wallet.service';
+import { UserRow, toUserDto } from '../repositories/user.repo';
 
 export async function getDashboardStats() {
   const today = getISTDateString();
@@ -340,13 +341,13 @@ export async function updateCustomerLocation(
   lat: number,
   lng: number
 ) {
-  const res = await query(
-    `UPDATE users SET address = $1, lat = $2, lng = $3
-     WHERE id = $4 AND role = 'customer' RETURNING id, name, address, lat, lng`,
+  const res = await query<UserRow>(
+    `UPDATE users SET address = $1, lat = $2, lng = $3, location_confirmed = true
+     WHERE id = $4 AND role = 'customer' RETURNING *`,
     [address, lat, lng, customerId]
   );
   if (res.rows.length === 0) throw new AppError('Customer not found', 404);
-  return res.rows[0];
+  return toUserDto(res.rows[0]);
 }
 
 export async function assignRiderToCustomer(

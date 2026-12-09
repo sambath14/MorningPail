@@ -9,10 +9,10 @@ import * as notificationService from '../services/notification.service';
 import * as complaintService from '../services/complaint.service';
 
 export const updateProfileSchema = z.object({
-  name: z.string().min(1).optional(),
-  address: z.string().min(3).optional(),
-  lat: z.number().optional(),
-  lng: z.number().optional(),
+  name: z.string().trim().min(1).optional(),
+  address: z.string().trim().min(3).nullable().optional(),
+  lat: z.number().min(-90).max(90).nullable().optional(),
+  lng: z.number().min(-180).max(180).nullable().optional(),
   deliveryInstructions: z.string().nullable().optional(),
 });
 
@@ -67,13 +67,30 @@ export const getCalendar = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const getNotifications = asyncHandler(async (req: Request, res: Response) => {
-  const page = Math.max(1, Number(req.query.page) || 1);
-  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const parsedPage = Number(req.query.page ?? 1);
+  const parsedLimit = Number(req.query.limit ?? 20);
+  if (
+    !Number.isInteger(parsedPage) ||
+    parsedPage < 1 ||
+    !Number.isInteger(parsedLimit) ||
+    parsedLimit < 1 ||
+    parsedLimit > 100
+  ) {
+    throw new (await import('../utils/errorResponse')).AppError(
+      'page must be a positive integer and limit must be between 1 and 100',
+      400,
+      undefined,
+      'VALIDATION_ERROR'
+    );
+  }
+  const page = parsedPage;
+  const limit = parsedLimit;
   const result = await notificationService.listNotifications(req.user!.id, page, limit);
   return res.status(200).json({
     success: true,
     message: 'Notifications fetched',
     data: result.items,
+    notifications: result.items,
     page: result.page,
     limit: result.limit,
     total: result.total,

@@ -10,6 +10,7 @@ export const otpLoginSchema = z.object({
   otp: z.string().min(4),
   role: z.enum(['customer', 'rider']),
   name: z.string().min(1).optional(),
+  fcmToken: z.string().min(1).max(4096).optional(),
 });
 
 export const createRiderSchema = z.object({

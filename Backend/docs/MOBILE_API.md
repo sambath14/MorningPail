@@ -40,7 +40,8 @@
 
 ### 2. `POST /api/auth/login`
 - **Auth**: Public | **Screen**: Consumer & Rider Login
-- **Request**: `{ "phone": "9999000011" (required), "otp": "123456" (required), "role": "customer" | "rider" (required), "name"?: string }`
+- **Request**: `{ "phone": "9999000011" (required), "otp": "123456" (required), "role": "customer" | "rider" (required), "name"?: string, "fcmToken"?: string }`
+- For customer sign-in, an optional `fcmToken` is registered before the welcome push is sent. It is ignored for rider sign-in. Missing or invalid Firebase configuration never blocks login.
 - **Response**:
 ```json
 {
@@ -65,9 +66,19 @@
 ```
 - **Errors**: `400 VALIDATION_ERROR`, `401 UNAUTHORIZED` (bad OTP), `404 NOT_FOUND` (unregistered rider).
 
+- **Push data** values are strings. Supported notification `type` values are `LOGIN`, `DELIVERY_COMPLETED` (includes `deliveryId` and optional `orderId`), and `LOW_WALLET_BALANCE`.
+
+### 2a. `POST /api/auth/logout`
+- **Auth**: Any authenticated user.
+- **Request**: `{ "fcmToken"?: "<this device's FCM registration token>" }`
+- **Behavior**: Customer logout removes the supplied token for that customer; if omitted, it removes all their tokens. Rider/admin logout does not affect customer tokens. The API uses stateless JWTs, so this endpoint removes push delivery association but does not revoke already-issued bearer tokens.
+- **Response**: `{ "success": true, "message": "Logged out successfully", "data": { "loggedOut": true } }`
+
 ### 3. `GET /api/customer/profile` & `PATCH /api/customer/profile`
 - **Auth**: `customer` | **Screen**: Profile & Address Pin (`PATCH /api/customer/location` alias)
-- **PATCH Request**: `{ "name"?: string, "address"?: string, "lat"?: number, "lng"?: number, "deliveryInstructions"?: string | null }`
+- **PATCH Request**: `{ "name"?: string, "address"?: string | null, "lat"?: number | null, "lng"?: number | null, "deliveryInstructions"?: string | null }`
+- **Empty state**: Profile returns `address`, `lat`, `lng`, and `deliveryInstructions` explicitly as `null`, plus `locationConfirmed: false`. The backend stores one primary delivery location rather than an address collection.
+- `PATCH /api/customer/location` accepts `{ "address": string, "lat": number, "lng": number }`; invalid addresses or coordinates return `400 VALIDATION_ERROR`. Successful updates return the same complete profile shape as `GET /api/customer/profile`.
 - **Response**:
 ```json
 {
@@ -143,7 +154,8 @@
 
 ### 9. One-Time Orders, Notifications & Complaints
 - `GET /api/customer/orders`, `POST /api/customer/orders/:id/cancel`
-- `GET /api/customer/notifications` (paged + `unreadCount`), `POST /api/customer/notifications/read` (`{ id }` or `{ all: true }`)
+- `GET /api/customer/notifications` (also `GET /api/notifications`) returns paged notifications in `data` and `notifications`, plus `unreadCount`. Items contain `id`, `title`, `body`, `type`, `isRead`, `readAt`, `createdAt`, and `data` (`null` until notification-specific data is persisted).
+- `POST /api/customer/notifications/read` (also `POST /api/notifications/read`) accepts `{ "id": "<uuid>" }` or `{ "all": true }`; malformed payload/IDs return `400`, and missing or another customer's notification returns `404`.
 - `GET /api/customer/complaints`, `POST /api/customer/complaints` (`{ type, text, photoBase64? }`)
 
 ### 10. Rider Endpoints (`role = "rider"`)

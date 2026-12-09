@@ -14,9 +14,9 @@ export const adminWalletSchema = z
   });
 
 export const updateCustomerLocationSchema = z.object({
-  address: z.string().min(3),
-  lat: z.number(),
-  lng: z.number(),
+  address: z.string().trim().min(3),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
 });
 
 export const assignRiderSchema = z.object({

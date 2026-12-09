@@ -6,6 +6,7 @@ import { applyWalletEntry } from './wallet.service';
 import { isScheduledDeliveryDate, Frequency } from './subscription.service';
 import { recordDeliveredStreak } from './streak.service';
 import { createNotification } from './notification.service';
+import { notifyCustomer } from './customer-notification.service';
 
 export async function closeMissedDeliveries() {
   const today = getISTDateString();
@@ -468,10 +469,30 @@ export async function syncRiderActions(riderId: string, actions: SyncAction[]) {
           result: 'accepted' as const,
           reason: null,
           stopStatus: action.status,
+          notification:
+            action.status === 'delivered'
+              ? {
+                  customerId: delivery.customer_id,
+                  deliveryId: delivery.id,
+                  orderId: delivery.one_time_order_id,
+                }
+              : undefined,
         };
       });
 
       results.push(outcome);
+      if (outcome.result === 'accepted' && outcome.notification) {
+        await notifyCustomer(outcome.notification.customerId, {
+          title: 'Delivery Completed',
+          body: 'Your MorningPail order/delivery has been delivered.',
+          type: 'delivery',
+          data: {
+            type: 'DELIVERY_COMPLETED',
+            deliveryId: outcome.notification.deliveryId,
+            ...(outcome.notification.orderId ? { orderId: outcome.notification.orderId } : {}),
+          },
+        });
+      }
     } catch (err) {
       if (err instanceof AppError && (err.statusCode === 400 || err.statusCode === 413)) {
         throw err;
