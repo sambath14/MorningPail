@@ -3,7 +3,7 @@ import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../../../Components/Icon/Icon';
 import Header from '../../../Components/Header/Header';
 import { enqueueOfflineAction } from '../../../Hooks/OfflineQueue';
 import { DarkTheme, Fonts } from '../../Utils/ColorFonts';
@@ -67,7 +67,7 @@ const PhotoConfirm: React.FC = () => {
           ) : (
             <>
               <Icon
-                name="camera-check-outline"
+                name="camera"
                 size={MS(56)}
                 color={DarkTheme.success}
               />
@@ -81,7 +81,7 @@ const PhotoConfirm: React.FC = () => {
 
         <View style={styles.coordChip}>
           <Icon
-            name="map-marker-check"
+            name="location_on"
             size={MS(18)}
             color={DarkTheme.success}
           />

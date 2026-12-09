@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../../Components/Icon/Icon';
 import { get } from '../../ApiClient/ApiClient';
 import { ServerTimeResponse } from '../../ApiClient/ApiTypes';
 import { ENDPOINTS } from '../../ApiClient/Constants';
@@ -56,7 +56,7 @@ const SplashScreen: React.FC = () => {
   return (
     <View style={styles.container}>
       <View style={styles.logoWrap}>
-        <Icon name="pail-outline" size={MS(52)} color={LightTheme.onPrimary} />
+        <Icon name="water_drop" size={MS(52)} color={LightTheme.onPrimary} />
       </View>
       <Text style={styles.title}>MorningPail</Text>
       <Text style={styles.subtitle}>Fresh dairy before 7:00 AM</Text>

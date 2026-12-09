@@ -9,7 +9,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../../../Components/Icon/Icon';
 import RazorpayCheckout from 'react-native-razorpay';
 import { useSelector } from 'react-redux';
 import {
@@ -233,7 +233,7 @@ const Wallet: React.FC = () => {
       {!isOnline ? (
         <View style={styles.offlineBanner}>
           <Icon
-            name="wifi-off"
+            name="wifi_off"
             size={MS(16)}
             color={LightTheme.onWarningContainer}
           />
@@ -262,7 +262,7 @@ const Wallet: React.FC = () => {
             {offerBanner ? (
               <View style={styles.offerStrip}>
                 <Icon
-                  name="gift-outline"
+                  name="card_giftcard"
                   size={MS(16)}
                   color={LightTheme.primary}
                 />
@@ -352,7 +352,7 @@ const Wallet: React.FC = () => {
       >
         <View style={styles.sheetContent}>
           <Icon
-            name={resultSheet.success ? 'check-circle' : 'alert-circle'}
+            name={resultSheet.success ? 'check_circle' : 'error'}
             size={MS(48)}
             color={resultSheet.success ? LightTheme.success : LightTheme.error}
           />

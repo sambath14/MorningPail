@@ -35,7 +35,9 @@
 		<true/>
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
+	<string>MorningPail uses your location to pin your delivery address and record delivery coordinates.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>MorningPail uses the camera to capture delivery proof photos.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

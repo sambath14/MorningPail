@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Linking,
-  PermissionsAndroid,
-  Platform,
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,7 +10,6 @@ import {
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Geolocation from '@react-native-community/geolocation';
 import { launchCamera } from 'react-native-image-picker';
 import { extractErrorMessage, get } from '../../../ApiClient/ApiClient';
 import { RiderRouteResponse, RiderStop } from '../../../ApiClient/ApiTypes';
@@ -22,6 +19,8 @@ import Header from '../../../Components/Header/Header';
 import Loader from '../../../Components/Loader/Loader';
 import BottomSheet from '../../../Components/Modals/BottomSheet';
 import { enqueueOfflineAction } from '../../../Hooks/OfflineQueue';
+import { useCameraPermission } from '../../../Hooks/useCameraPermission';
+import { useLocationPermission } from '../../../Hooks/useLocationPermission';
 import { DarkTheme, Fonts } from '../../Utils/ColorFonts';
 import { HS, MS, Toast, VS } from '../../Utils/Constants';
 import { RootStackParamList } from '../../Utils/Types';
@@ -39,14 +38,15 @@ const StopDetails: React.FC = () => {
   const route = useRoute<RouteProp<RootStackParamList, 'StopDetails'>>();
   const stopId = route.params?.stopId ?? '';
 
+  const locationPerm = useLocationPermission();
+  const cameraPerm = useCameraPermission();
+
   const [stop, setStop] = useState<RiderStop | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reasonSheet, setReasonSheet] = useState(false);
   const [capturing, setCapturing] = useState(false);
-  const [locationState, setLocationState] = useState<
-    'locating' | 'ready' | 'off'
-  >('locating');
+  const [locating, setLocating] = useState(false);
   const [coordsCache, setCoordsCache] = useState<{
     lat?: number;
     lng?: number;
@@ -77,46 +77,28 @@ const StopDetails: React.FC = () => {
     }
   }, [stopId]);
 
-  const captureLocation = useCallback(async (): Promise<{
-    lat?: number;
-    lng?: number;
-    gpsTime?: string;
-  }> => {
-    setLocationState('locating');
-    if (Platform.OS === 'android') {
-      const granted = await PermissionsAndroid.request(
-        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-      );
-      if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-        setLocationState('off');
-        return {};
+  const captureLocationSafely = useCallback(async () => {
+    setLocating(true);
+    try {
+      const pos = await locationPerm.getCurrentPosition();
+      if (pos) {
+        const captured = {
+          lat: pos.lat,
+          lng: pos.lng,
+          gpsTime: new Date(pos.timestamp).toISOString(),
+        };
+        setCoordsCache(captured);
+        return captured;
       }
+      return coordsCache;
+    } finally {
+      setLocating(false);
     }
-
-    return new Promise(resolve => {
-      Geolocation.getCurrentPosition(
-        pos => {
-          const captured = {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            gpsTime: new Date(pos.timestamp || Date.now()).toISOString(),
-          };
-          setCoordsCache(captured);
-          setLocationState('ready');
-          resolve(captured);
-        },
-        () => {
-          setLocationState('off');
-          resolve(coordsCache);
-        },
-        { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 },
-      );
-    });
-  }, [coordsCache]);
+  }, [coordsCache, locationPerm]);
 
   useEffect(() => {
     loadStop();
-    captureLocation();
+    captureLocationSafely();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -128,7 +110,24 @@ const StopDetails: React.FC = () => {
     setCapturing(true);
 
     try {
-      const coords = await captureLocation();
+      const camStatus = await cameraPerm.request();
+      if (camStatus === 'blocked') {
+        Alert.alert(
+          'Camera permission blocked',
+          'Please enable Camera access in Settings to capture delivery proof.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open settings', onPress: cameraPerm.openSettings },
+          ],
+        );
+        return;
+      }
+      if (camStatus === 'denied') {
+        Toast('Camera permission is required to capture delivery proof');
+        return;
+      }
+
+      const coords = await captureLocationSafely();
       const result = await launchCamera({
         mediaType: 'photo',
         quality: 0.7,
@@ -137,6 +136,13 @@ const StopDetails: React.FC = () => {
       });
 
       if (result.didCancel) {
+        return;
+      }
+      if (result.errorCode) {
+        Alert.alert(
+          'Camera unavailable',
+          result.errorMessage ?? 'Unable to open camera on this device.',
+        );
         return;
       }
 
@@ -159,6 +165,8 @@ const StopDetails: React.FC = () => {
         lng: coords.lng,
         gpsTime: coords.gpsTime ?? new Date().toISOString(),
       });
+    } catch {
+      Toast('Unable to complete camera capture');
     } finally {
       setCapturing(false);
       actionLockRef.current = false;
@@ -172,7 +180,7 @@ const StopDetails: React.FC = () => {
     actionLockRef.current = true;
     setReasonSheet(false);
     try {
-      const coords = await captureLocation();
+      const coords = await captureLocationSafely();
       enqueueOfflineAction({
         stopId,
         action: 'not_delivered',
@@ -197,19 +205,22 @@ const StopDetails: React.FC = () => {
     );
   }
 
-  const locationStatusColor =
-    locationState === 'ready'
-      ? DarkTheme.success
-      : locationState === 'locating'
-        ? DarkTheme.warning
-        : DarkTheme.error;
+  const isLocationOff =
+    locationPerm.status === 'gps_off' ||
+    locationPerm.status === 'denied' ||
+    locationPerm.status === 'blocked';
 
-  const locationStatusLabel =
-    locationState === 'ready'
+  const locationStatusLabel = locating
+    ? 'Locating...'
+    : locationPerm.status === 'granted'
       ? 'Ready'
-      : locationState === 'locating'
-        ? 'Locating...'
-        : 'Off';
+      : 'Off';
+
+  const locationStatusColor = locating
+    ? DarkTheme.warning
+    : locationPerm.status === 'granted'
+      ? DarkTheme.success
+      : DarkTheme.error;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -224,14 +235,14 @@ const StopDetails: React.FC = () => {
       ) : (
         <>
           <ScrollView contentContainerStyle={styles.content}>
-            {locationState === 'off' ? (
+            {isLocationOff ? (
               <View style={styles.gpsBanner}>
                 <Text style={styles.gpsBannerText}>
                   Location is off. Turn it on to record delivery locations
                 </Text>
                 <TouchableOpacity
                   style={styles.turnOnBtn}
-                  onPress={() => Linking.openSettings()}
+                  onPress={locationPerm.openSettings}
                 >
                   <Text style={styles.turnOnText}>Turn on</Text>
                 </TouchableOpacity>

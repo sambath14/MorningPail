@@ -2,7 +2,6 @@ import React, { useCallback, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Geolocation from '@react-native-community/geolocation';
 import { useDispatch, useSelector } from 'react-redux';
 import { extractErrorMessage, get, patch } from '../../../ApiClient/ApiClient';
 import { UpdateProfileRequest, UserProfile } from '../../../ApiClient/ApiTypes';
@@ -14,12 +13,14 @@ import InputComponent from '../../../Components/InputComponents/InputComponent';
 import Loader from '../../../Components/Loader/Loader';
 import { updateUser } from '../../../Hooks/Redux/Auth';
 import { RootState } from '../../../Hooks/Redux/Store';
+import { useLocationPermission } from '../../../Hooks/useLocationPermission';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
 import { HS, MS, Toast, VS } from '../../Utils/Constants';
 
 const Profile: React.FC = () => {
   const dispatch = useDispatch();
   const user = useSelector((state: RootState) => state.auth.user);
+  const locationPerm = useLocationPermission();
 
   const [name, setName] = useState(user?.name ?? '');
   const [address, setAddress] = useState(user?.address ?? '');
@@ -56,18 +57,28 @@ const Profile: React.FC = () => {
     }, [loadProfile]),
   );
 
-  const handlePinLocation = () => {
-    Geolocation.getCurrentPosition(
-      pos => {
-        setLat(pos.coords.latitude);
-        setLng(pos.coords.longitude);
-        Toast('GPS coordinates captured');
-      },
-      err => {
-        Alert.alert('Location error', err.message || 'Unable to get GPS pin');
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 },
-    );
+  const handlePinLocation = async () => {
+    const pos = await locationPerm.getCurrentPosition();
+    if (pos) {
+      setLat(pos.lat);
+      setLng(pos.lng);
+      Toast('GPS coordinates captured');
+      return;
+    }
+    if (locationPerm.status === 'blocked' || locationPerm.status === 'gps_off') {
+      Alert.alert(
+        locationPerm.status === 'gps_off' ? 'Location is off' : 'Permission blocked',
+        locationPerm.status === 'gps_off'
+          ? 'Turn on GPS in Settings to pin your current location.'
+          : 'Enable Location permission in Settings.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Open settings', onPress: locationPerm.openSettings },
+        ],
+      );
+    } else {
+      Toast('Location permission denied');
+    }
   };
 
   const handleSave = async () => {
@@ -137,7 +148,7 @@ const Profile: React.FC = () => {
               </Text>
             </View>
             <CommonButton
-              title="Use GPS"
+              title="Use my current location"
               variant="outline"
               onPress={handlePinLocation}
             />

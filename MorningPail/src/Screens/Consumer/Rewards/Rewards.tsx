@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../../../Components/Icon/Icon';
 import { extractErrorMessage, get } from '../../../ApiClient/ApiClient';
 import { StreakResponse } from '../../../ApiClient/ApiTypes';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
@@ -57,7 +57,11 @@ const Rewards: React.FC = () => {
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.heroCard}>
-            <Icon name="fire" size={MS(42)} color="#F59E0B" />
+            <Icon
+              name="local_fire_department"
+              size={MS(42)}
+              color="#F59E0B"
+            />
             <Text style={styles.streakCount}>{streak.current} Days</Text>
             <Text style={styles.streakSub}>
               Longest streak: {streak.longest} days

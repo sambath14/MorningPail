@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Linking,
-  PermissionsAndroid,
-  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -13,8 +11,7 @@ import {
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Geolocation from '@react-native-community/geolocation';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../../../Components/Icon/Icon';
 import { useDispatch } from 'react-redux';
 import { extractErrorMessage, get, post } from '../../../ApiClient/ApiClient';
 import {
@@ -35,6 +32,7 @@ import {
 } from '../../../Hooks/OfflineQueue';
 import { logout } from '../../../Hooks/Redux/Auth';
 import { Storage } from '../../../Hooks/Storage';
+import { useLocationPermission } from '../../../Hooks/useLocationPermission';
 import { DarkTheme, Fonts } from '../../Utils/ColorFonts';
 import { HS, MMKVStorage, MS, Toast, VS } from '../../Utils/Constants';
 import { OfflineQueueAction, RootStackParamList } from '../../Utils/Types';
@@ -50,6 +48,7 @@ const Route: React.FC = () => {
   const [showPermissionScreen, setShowPermissionScreen] = useState<boolean>(
     () => !MMKVStorage.getBoolean(LOCATION_PROMPTED_KEY),
   );
+  const locationPerm = useLocationPermission();
   const [gpsOff, setGpsOff] = useState<boolean>(false);
   const [routeData, setRouteData] = useState<RiderRouteResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -137,21 +136,9 @@ const Route: React.FC = () => {
   } = useOfflineSync(submitQueuedAction, handleRejected, loadRoute);
 
   const checkLocationStatus = useCallback(async () => {
-    if (Platform.OS === 'android') {
-      const hasPerm = await PermissionsAndroid.check(
-        PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-      );
-      if (!hasPerm) {
-        setGpsOff(true);
-        return;
-      }
-    }
-    Geolocation.getCurrentPosition(
-      () => setGpsOff(false),
-      () => setGpsOff(true),
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 10000 },
-    );
-  }, []);
+    const pos = await locationPerm.getCurrentPosition();
+    setGpsOff(pos === null && locationPerm.status === 'gps_off');
+  }, [locationPerm]);
 
   useFocusEffect(
     useCallback(() => {
@@ -340,7 +327,7 @@ const Route: React.FC = () => {
           {!isOnline ? (
             <View style={styles.offlineBanner}>
               <Icon
-                name="wifi-off"
+                name="wifi_off"
                 size={MS(18)}
                 color={DarkTheme.onWarningContainer}
               />
@@ -429,7 +416,7 @@ const Route: React.FC = () => {
                       }
                     >
                       <Icon
-                        name="navigation-variant"
+                        name="navigation"
                         size={MS(18)}
                         color={DarkTheme.onPrimaryContainer}
                       />
@@ -487,11 +474,7 @@ const Route: React.FC = () => {
                         • Location recorded
                       </Text>
                       <Icon
-                        name={
-                          isWaitingSync
-                            ? 'clock-outline'
-                            : 'check-circle-outline'
-                        }
+                        name={isWaitingSync ? 'schedule' : 'check_circle'}
                         size={MS(16)}
                         color={
                           isWaitingSync ? DarkTheme.warning : DarkTheme.success

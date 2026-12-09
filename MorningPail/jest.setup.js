@@ -58,3 +58,30 @@ jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => {
   const { Text } = require('react-native');
   return (props) => React.createElement(Text, props, props.name || 'icon');
 });
+
+jest.mock('lucide-react-native', () => {
+  const React = require('react');
+  const { Text } = require('react-native');
+  return new Proxy(
+    {},
+    {
+      get: (_target, prop) => (props) =>
+        React.createElement(Text, props, String(prop)),
+    },
+  );
+});
+
+const rn = require('react-native');
+if (rn.PermissionsAndroid) {
+  rn.PermissionsAndroid.check = jest.fn(() => Promise.resolve(true));
+  rn.PermissionsAndroid.request = jest.fn(() => Promise.resolve('granted'));
+  rn.PermissionsAndroid.requestMultiple = jest.fn(() =>
+    Promise.resolve({
+      'android.permission.ACCESS_FINE_LOCATION': 'granted',
+      'android.permission.ACCESS_COARSE_LOCATION': 'granted',
+    }),
+  );
+}
+if (rn.Linking) {
+  rn.Linking.openSettings = jest.fn(() => Promise.resolve());
+}

@@ -65,6 +65,7 @@ export type RootStackParamList = {
     lng?: number;
     gpsTime?: string;
   };
+  IconGallery: undefined;
 };
 
 export type ConsumerTabParamList = {

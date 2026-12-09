@@ -1,16 +1,8 @@
 import React, { useState } from 'react';
-import {
-  Linking,
-  PermissionsAndroid,
-  Platform,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Geolocation from '@react-native-community/geolocation';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../../../Components/Icon/Icon';
+import { useLocationPermission } from '../../../Hooks/useLocationPermission';
 import { DarkTheme, Fonts } from '../../Utils/ColorFonts';
 import { HS, MS, VS } from '../../Utils/Constants';
 
@@ -21,77 +13,35 @@ interface LocationPermissionProps {
 const LocationPermission: React.FC<LocationPermissionProps> = ({
   onComplete,
 }) => {
-  const [denied, setDenied] = useState(false);
-  const [gpsOff, setGpsOff] = useState(false);
+  const { status, request, openSettings, getCurrentPosition } =
+    useLocationPermission();
   const [checking, setChecking] = useState(false);
-
-  const checkGpsAndProceed = () => {
-    Geolocation.getCurrentPosition(
-      () => {
-        setChecking(false);
-        setGpsOff(false);
-        onComplete(true, false);
-      },
-      err => {
-        setChecking(false);
-        if (err.code === 2 || err.code === 3) {
-          setGpsOff(true);
-          onComplete(true, true);
-        } else if (err.code === 1) {
-          setDenied(true);
-        } else {
-          onComplete(true, true);
-        }
-      },
-      { enableHighAccuracy: true, timeout: 6000, maximumAge: 5000 },
-    );
-  };
 
   const handleAllowLocation = async () => {
     setChecking(true);
-    setDenied(false);
-    setGpsOff(false);
-
-    if (Platform.OS === 'android') {
-      try {
-        const result = await PermissionsAndroid.request(
-          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
-          {
-            title: 'Allow location access',
-            message:
-              'We record your location when you mark a delivery. Used only while you are on a route.',
-            buttonPositive: 'Allow location',
-            buttonNegative: 'Not now',
-          },
-        );
-        if (result !== PermissionsAndroid.RESULTS.GRANTED) {
-          setChecking(false);
-          setDenied(true);
-          return;
-        }
-      } catch {
-        setChecking(false);
-        setDenied(true);
-        return;
+    try {
+      const nextStatus = await request();
+      if (nextStatus === 'granted') {
+        const pos = await getCurrentPosition();
+        onComplete(true, pos === null && status === 'gps_off');
       }
-    } else {
-      Geolocation.requestAuthorization();
+    } finally {
+      setChecking(false);
     }
-
-    checkGpsAndProceed();
   };
+
+  const isDenied = status === 'denied';
+  const isBlocked = status === 'blocked';
+  const isGpsOff = status === 'gps_off';
 
   return (
     <SafeAreaView style={styles.safe}>
-      {gpsOff ? (
+      {isGpsOff ? (
         <View style={styles.gpsBanner}>
           <Text style={styles.gpsBannerText}>
             Location is off. Turn it on to record delivery locations
           </Text>
-          <TouchableOpacity
-            style={styles.turnOnBtn}
-            onPress={() => Linking.openSettings()}
-          >
+          <TouchableOpacity style={styles.turnOnBtn} onPress={openSettings}>
             <Text style={styles.turnOnText}>Turn on</Text>
           </TouchableOpacity>
         </View>
@@ -100,26 +50,29 @@ const LocationPermission: React.FC<LocationPermissionProps> = ({
       <View style={styles.content}>
         <View style={styles.iconCircle}>
           <Icon
-            name={denied ? 'map-marker-off' : 'map-marker-radius'}
+            name={isDenied || isBlocked ? 'location_off' : 'my_location'}
             size={MS(48)}
-            color={denied ? DarkTheme.error : DarkTheme.primary}
+            color={isDenied || isBlocked ? DarkTheme.error : DarkTheme.primary}
           />
         </View>
 
         <Text style={styles.title}>
-          {denied ? 'Location access denied' : 'Allow location access'}
+          {isBlocked
+            ? 'Location permission blocked'
+            : isDenied
+              ? 'Location access denied'
+              : 'Allow location access'}
         </Text>
         <Text style={styles.body}>
-          {denied
-            ? 'Location permission is required to record coordinates for each delivery. Enable it in Settings.'
-            : 'We record your location when you mark a delivery. Used only while you are on a route.'}
+          {isBlocked
+            ? 'Location permission was permanently denied. Open Settings to allow location access.'
+            : isDenied
+              ? 'Location permission helps verify each morning delivery. You can retry or continue without it.'
+              : 'We record your location when you mark a delivery. Used only while you are on a route.'}
         </Text>
 
-        {denied ? (
-          <TouchableOpacity
-            style={styles.primaryBtn}
-            onPress={() => Linking.openSettings()}
-          >
+        {isBlocked ? (
+          <TouchableOpacity style={styles.primaryBtn} onPress={openSettings}>
             <Text style={styles.primaryBtnText}>Open settings</Text>
           </TouchableOpacity>
         ) : (
@@ -129,14 +82,18 @@ const LocationPermission: React.FC<LocationPermissionProps> = ({
             disabled={checking}
           >
             <Text style={styles.primaryBtnText}>
-              {checking ? 'Checking location...' : 'Allow location'}
+              {checking
+                ? 'Checking location...'
+                : isDenied
+                  ? 'Retry permission'
+                  : 'Allow location'}
             </Text>
           </TouchableOpacity>
         )}
 
         <TouchableOpacity
           style={styles.secondaryBtn}
-          onPress={() => onComplete(false, gpsOff)}
+          onPress={() => onComplete(false, isGpsOff)}
         >
           <Text style={styles.secondaryBtnText}>Not now</Text>
         </TouchableOpacity>

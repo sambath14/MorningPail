@@ -9,7 +9,7 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../../../Components/Icon/Icon';
 import { useDispatch, useSelector } from 'react-redux';
 import Header from '../../../Components/Header/Header';
 import ConfirmModal from '../../../Components/Modals/ConfirmModal';
@@ -34,17 +34,17 @@ const Account: React.FC = () => {
 
   const menuItems = [
     {
-      icon: 'account-edit-outline',
+      icon: 'person',
       label: 'Profile & Delivery Address',
       onPress: () => navigation.navigate('Profile'),
     },
     {
-      icon: 'bell-outline',
+      icon: 'notifications',
       label: 'Notifications',
       onPress: () => navigation.navigate('Notifications'),
     },
     {
-      icon: 'trophy-outline',
+      icon: 'emoji_events',
       label: 'Rewards & Milestones',
       onPress: () => navigation.navigate('Rewards'),
     },
@@ -82,7 +82,7 @@ const Account: React.FC = () => {
                 <Text style={styles.menuLabel}>{item.label}</Text>
               </View>
               <Icon
-                name="chevron-right"
+                name="chevron_right"
                 size={MS(22)}
                 color={LightTheme.outline}
               />

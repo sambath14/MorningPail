@@ -12,7 +12,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../../../Components/Icon/Icon';
 import { useDispatch } from 'react-redux';
 import { extractErrorMessage, get } from '../../../ApiClient/ApiClient';
 import {
@@ -153,7 +153,7 @@ const Home: React.FC = () => {
       {!isOnline ? (
         <View style={styles.offlineBanner}>
           <Icon
-            name="wifi-off"
+            name="wifi_off"
             size={MS(16)}
             color={LightTheme.onWarningContainer}
           />
@@ -186,7 +186,11 @@ const Home: React.FC = () => {
               style={styles.streakCard}
             >
               <View style={styles.streakLeft}>
-                <Icon name="fire" size={MS(28)} color="#F59E0B" />
+                <Icon
+                  name="local_fire_department"
+                  size={MS(28)}
+                  color="#F59E0B"
+                />
                 <View style={styles.streakTextWrap}>
                   <Text style={styles.streakTitle}>
                     {streak.current}-Day Morning Streak
@@ -197,7 +201,7 @@ const Home: React.FC = () => {
                 </View>
               </View>
               <Icon
-                name="chevron-right"
+                name="chevron_right"
                 size={MS(22)}
                 color={LightTheme.outline}
               />
@@ -209,7 +213,7 @@ const Home: React.FC = () => {
             <View style={styles.lowBalanceCard}>
               <View style={styles.lowBalanceLeft}>
                 <Icon
-                  name="alert-circle"
+                  name="error"
                   size={MS(22)}
                   color={LightTheme.error}
                 />
@@ -240,7 +244,7 @@ const Home: React.FC = () => {
           {settings ? (
             <View style={styles.cutoffBanner}>
               <Icon
-                name="clock-outline"
+                name="schedule"
                 size={MS(16)}
                 color={LightTheme.primary}
               />

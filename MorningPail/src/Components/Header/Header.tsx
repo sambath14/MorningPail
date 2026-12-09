@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../Icon/Icon';
 import { useSelector } from 'react-redux';
 import { DarkTheme, Fonts, LightTheme } from '../../Screens/Utils/ColorFonts';
 import { HS, MS, VS } from '../../Screens/Utils/Constants';
@@ -50,7 +50,7 @@ const Header: React.FC<HeaderProps> = ({
             style={styles.iconBtn}
             hitSlop={10}
           >
-            <Icon name="arrow-left" size={MS(24)} color={theme.onSurface} />
+            <Icon name="arrow_back" size={MS(24)} color={theme.onSurface} />
           </TouchableOpacity>
         ) : null}
         <Text style={[styles.title, { color: theme.onSurface }]} numberOfLines={1}>
@@ -68,7 +68,7 @@ const Header: React.FC<HeaderProps> = ({
               hitSlop={8}
             >
               <Icon
-                name="bell-outline"
+                name="notifications"
                 size={MS(23)}
                 color={theme.onSurface}
               />
@@ -86,7 +86,7 @@ const Header: React.FC<HeaderProps> = ({
               hitSlop={8}
             >
               <Icon
-                name="cart-outline"
+                name="shopping_cart"
                 size={MS(23)}
                 color={theme.onSurface}
               />

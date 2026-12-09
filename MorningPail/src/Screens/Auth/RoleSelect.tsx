@@ -3,7 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../../Components/Icon/Icon';
 import { Fonts, LightTheme } from '../Utils/ColorFonts';
 import { HS, MS, VS } from '../Utils/Constants';
 import { RootStackParamList } from '../Utils/Types';
@@ -30,7 +30,7 @@ const RoleSelect: React.FC = () => {
         >
           <View style={styles.iconCircle}>
             <Icon
-              name="home-heart"
+              name="home"
               size={MS(30)}
               color={LightTheme.primaryContainer}
             />
@@ -41,7 +41,7 @@ const RoleSelect: React.FC = () => {
               Manage daily milk subscriptions, wallet, and morning deliveries.
             </Text>
           </View>
-          <Icon name="chevron-right" size={MS(24)} color={LightTheme.outline} />
+          <Icon name="chevron_right" size={MS(24)} color={LightTheme.outline} />
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -51,7 +51,7 @@ const RoleSelect: React.FC = () => {
         >
           <View style={[styles.iconCircle, { backgroundColor: '#EEF2FF' }]}>
             <Icon
-              name="moped-outline"
+              name="two_wheeler"
               size={MS(30)}
               color={LightTheme.primary}
             />
@@ -62,7 +62,7 @@ const RoleSelect: React.FC = () => {
               View assigned route stops, capture delivery proof, and sync offline.
             </Text>
           </View>
-          <Icon name="chevron-right" size={MS(24)} color={LightTheme.outline} />
+          <Icon name="chevron_right" size={MS(24)} color={LightTheme.outline} />
         </TouchableOpacity>
       </View>
     </SafeAreaView>

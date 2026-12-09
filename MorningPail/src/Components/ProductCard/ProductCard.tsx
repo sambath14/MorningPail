@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import AppImage from '../AppImage/AppImage';
 import { Product } from '../../ApiClient/ApiTypes';
 import { Fonts, LightTheme } from '../../Screens/Utils/ColorFonts';
 import { HS, MS, VS } from '../../Screens/Utils/Constants';
@@ -27,10 +27,11 @@ const ProductCard: React.FC<ProductCardProps> = ({
       style={[styles.card, compact && styles.compactCard]}
     >
       <View style={styles.imageBox}>
-        <Icon
-          name="cup-water"
-          size={MS(32)}
-          color={LightTheme.primaryContainer}
+        <AppImage
+          uri={product.imageUrl}
+          category={product.category}
+          height={VS(84)}
+          borderRadius={MS(10)}
         />
         {product.isFeatured ? (
           <View style={styles.badgeWrap}>

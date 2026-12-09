@@ -9,9 +9,10 @@ import {
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../../../Components/Icon/Icon';
 import { useDispatch } from 'react-redux';
 import { Frequency, PlanDays } from '../../../ApiClient/ApiTypes';
+import AppImage from '../../../Components/AppImage/AppImage';
 import CommonButton from '../../../Components/CommonButton/CommonButton';
 import ErrorState from '../../../Components/ErrorState/ErrorState';
 import Header from '../../../Components/Header/Header';
@@ -150,10 +151,11 @@ const ProductDetails: React.FC = () => {
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.hero}>
-          <Icon
-            name="cup-water"
-            size={MS(64)}
-            color={LightTheme.primaryContainer}
+          <AppImage
+            uri={product.imageUrl}
+            category={product.category}
+            height={VS(170)}
+            borderRadius={MS(16)}
           />
         </View>
 
@@ -320,14 +322,14 @@ const ProductDetails: React.FC = () => {
               style={styles.qtyBtn}
               onPress={() => setQuantity(q => Math.max(1, q - 1))}
             >
-              <Text style={styles.qtyBtnText}>−</Text>
+              <Icon name="remove" size={MS(18)} color={LightTheme.primary} />
             </TouchableOpacity>
             <Text style={styles.qtyVal}>{quantity}</Text>
             <TouchableOpacity
               style={styles.qtyBtn}
               onPress={() => setQuantity(q => Math.min(10, q + 1))}
             >
-              <Text style={styles.qtyBtnText}>+</Text>
+              <Icon name="add" size={MS(18)} color={LightTheme.primary} />
             </TouchableOpacity>
           </View>
         </View>

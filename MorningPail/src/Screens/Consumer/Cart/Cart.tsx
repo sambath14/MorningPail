@@ -12,7 +12,7 @@ import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../../../Components/Icon/Icon';
 import RazorpayCheckout from 'react-native-razorpay';
 import { useDispatch, useSelector } from 'react-redux';
 import { extractErrorMessage, get, post } from '../../../ApiClient/ApiClient';
@@ -410,7 +410,7 @@ const Cart: React.FC = () => {
                 )
               }
             >
-              <Text style={styles.qtyBtnText}>−</Text>
+              <Icon name="remove" size={MS(16)} color={LightTheme.primary} />
             </TouchableOpacity>
             <Text style={styles.qtyVal}>{item.quantity}</Text>
             <TouchableOpacity
@@ -424,7 +424,7 @@ const Cart: React.FC = () => {
                 )
               }
             >
-              <Text style={styles.qtyBtnText}>+</Text>
+              <Icon name="add" size={MS(16)} color={LightTheme.primary} />
             </TouchableOpacity>
           </View>
           <Text style={styles.lineTotal}>
@@ -442,7 +442,7 @@ const Cart: React.FC = () => {
       {!isOnline ? (
         <View style={styles.offlineBanner}>
           <Icon
-            name="wifi-off"
+            name="wifi_off"
             size={MS(16)}
             color={LightTheme.onWarningContainer}
           />
@@ -456,7 +456,7 @@ const Cart: React.FC = () => {
         <ErrorState message={previewError} onRetry={fetchPreview} />
       ) : items.length === 0 && !resultSheet.visible ? (
         <EmptyState
-          icon="cart-off"
+          icon="shopping_cart"
           title="Your cart is empty"
           subtitle="Add fresh milk, paneer, or ghee to start your morning order."
           actionLabel="Browse Products"
@@ -475,9 +475,7 @@ const Cart: React.FC = () => {
               <View style={styles.addressLeft}>
                 <Icon
                   name={
-                    hasConfirmedLocation
-                      ? 'map-marker-check'
-                      : 'map-marker-alert'
+                    hasConfirmedLocation ? 'location_on' : 'location_off'
                   }
                   size={MS(20)}
                   color={
@@ -520,7 +518,7 @@ const Cart: React.FC = () => {
             {activeTotals.nudges.length > 0 ? (
               <View style={styles.nudgeCard}>
                 <Icon
-                  name="tag-outline"
+                  name="local_offer"
                   size={MS(18)}
                   color={LightTheme.warning}
                 />
@@ -628,7 +626,7 @@ const Cart: React.FC = () => {
       >
         <View style={styles.sheetContent}>
           <Icon
-            name={resultSheet.success ? 'check-circle' : 'alert-circle'}
+            name={resultSheet.success ? 'check_circle' : 'error'}
             size={MS(48)}
             color={resultSheet.success ? LightTheme.success : LightTheme.error}
           />

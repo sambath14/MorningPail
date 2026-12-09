@@ -1,6 +1,6 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../Icon/Icon';
 import Account from '../../Screens/Consumer/Account/Account';
 import Home from '../../Screens/Consumer/Home/Home';
 import Subscriptions from '../../Screens/Consumer/Subscriptions/Subscriptions';
@@ -28,10 +28,10 @@ const BottomNavigator: React.FC = () => {
         },
         tabBarIcon: ({ color, size }) => {
           const iconMap: Record<keyof ConsumerTabParamList, string> = {
-            Home: 'home-outline',
-            Subscriptions: 'calendar-check-outline',
-            Wallet: 'wallet-outline',
-            Account: 'account-outline',
+            Home: 'home',
+            Subscriptions: 'event_repeat',
+            Wallet: 'account_balance_wallet',
+            Account: 'person',
           };
           return <Icon name={iconMap[route.name]} size={size} color={color} />;
         },

@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../Icon/Icon';
 import { DarkTheme, Fonts, LightTheme } from '../../Screens/Utils/ColorFonts';
 import { MS, VS } from '../../Screens/Utils/Constants';
 import CommonButton from '../CommonButton/CommonButton';
@@ -15,7 +15,7 @@ interface EmptyStateProps {
 }
 
 const EmptyState: React.FC<EmptyStateProps> = ({
-  icon = 'package-variant',
+  icon = 'inventory_2',
   title,
   subtitle,
   actionLabel,

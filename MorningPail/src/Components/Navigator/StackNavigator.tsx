@@ -13,6 +13,7 @@ import PhotoConfirm from '../../Screens/Rider/PhotoConfirm/PhotoConfirm';
 import Route from '../../Screens/Rider/Route/Route';
 import StopDetails from '../../Screens/Rider/StopDetails/StopDetails';
 import SplashScreen from '../../Screens/SplashScreen/SplashScreen';
+import IconGallery from '../../Screens/Dev/IconGallery';
 import { RootStackParamList } from '../../Screens/Utils/Types';
 import BottomNavigator from './BottomNavigator';
 
@@ -42,6 +43,10 @@ const StackNavigator: React.FC = () => {
       <Stack.Screen name="RiderRoute" component={Route} />
       <Stack.Screen name="StopDetails" component={StopDetails} />
       <Stack.Screen name="PhotoConfirm" component={PhotoConfirm} />
+
+      {__DEV__ ? (
+        <Stack.Screen name="IconGallery" component={IconGallery} />
+      ) : null}
     </Stack.Navigator>
   );
 };

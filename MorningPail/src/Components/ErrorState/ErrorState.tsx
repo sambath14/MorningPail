@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import Icon from '../Icon/Icon';
 import { DarkTheme, Fonts, LightTheme } from '../../Screens/Utils/ColorFonts';
 import { MS, VS } from '../../Screens/Utils/Constants';
 import CommonButton from '../CommonButton/CommonButton';
@@ -19,7 +19,7 @@ const ErrorState: React.FC<ErrorStateProps> = ({
   const theme = dark ? DarkTheme : LightTheme;
   return (
     <View style={styles.container}>
-      <Icon name="alert-circle-outline" size={MS(44)} color={theme.error} />
+      <Icon name="error" size={MS(44)} color={theme.error} />
       <Text style={[styles.message, { color: theme.onSurface }]}>{message}</Text>
       {onRetry ? (
         <CommonButton title="Retry" onPress={onRetry} style={styles.button} />

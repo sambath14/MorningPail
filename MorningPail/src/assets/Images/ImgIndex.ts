@@ -1,8 +1,24 @@
-export const Logo = require('./Book.png');
-export const Download_icon = require('./Download_icon.png');
-export const Red_heart = require('./Red_heart.png');
-export const white_heart = require('./white_heart.png');
-export const Home_icon = require('./Home_icon.png');
-export const Logout_icon = require('./logout.png');
-export const Back_icon = require('./back.png');
-export const book_Stack = require('./stack-of-books.png');
+import { ImageSourcePropType } from 'react-native';
+
+export const ImgIndex = {
+  milk: require('./milk.png') as ImageSourcePropType,
+  curdPaneer: require('./curd_paneer.png') as ImageSourcePropType,
+  gheeButter: require('./ghee_butter.png') as ImageSourcePropType,
+  genericDairy: require('./generic_dairy.png') as ImageSourcePropType,
+};
+
+export const getCategoryPlaceholder = (
+  category?: string | null,
+): ImageSourcePropType => {
+  const lower = (category ?? '').toLowerCase();
+  if (lower.includes('milk')) {
+    return ImgIndex.milk;
+  }
+  if (lower.includes('curd') || lower.includes('paneer')) {
+    return ImgIndex.curdPaneer;
+  }
+  if (lower.includes('ghee') || lower.includes('butter')) {
+    return ImgIndex.gheeButter;
+  }
+  return ImgIndex.genericDairy;
+};
