@@ -16,7 +16,9 @@ import Wallet from '../src/Screens/Consumer/Wallet/Wallet';
 import Route from '../src/Screens/Rider/Route/Route';
 import StopDetails from '../src/Screens/Rider/StopDetails/StopDetails';
 import PhotoConfirm from '../src/Screens/Rider/PhotoConfirm/PhotoConfirm';
+import SplashScreen from '../src/Screens/SplashScreen/SplashScreen';
 import { MMKVStorage } from '../src/Screens/Utils/Constants';
+import { getToken } from '@react-native-firebase/messaging';
 
 const mockNavigate = jest.fn();
 const mockGoBack = jest.fn();
@@ -34,7 +36,6 @@ jest.mock('@react-navigation/native', () => ({
     const ReactLib = require('react');
     ReactLib.useEffect(() => {
       cb();
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
   },
   createNavigationContainerRef: () => ({
@@ -72,8 +73,39 @@ describe('MorningPail screen regression suite', () => {
     jest.useRealTimers();
   });
 
+  it('leaves splash after the brief delay even if server time never responds', async () => {
+    let resolveTime!: (response: unknown) => void;
+    jest.spyOn(ApiClient, 'get').mockImplementation(
+      () =>
+        new Promise(resolve => {
+          resolveTime = resolve;
+        }) as never,
+    );
+
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = ReactTestRenderer.create(<SplashScreen />);
+    });
+
+    expect(mockReset).not.toHaveBeenCalled();
+    await act(async () => {
+      jest.advanceTimersByTime(350);
+    });
+
+    expect(mockReset).toHaveBeenCalledWith({
+      index: 0,
+      routes: [{ name: 'RoleSelect' }],
+    });
+    resolveTime({ serverTime: '2026-12-09T16:50:00.000Z' });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    await act(async () => tree.unmount());
+  });
+
   it('Login renders and shows API 401 error without crashing or leaving screen', async () => {
     mockRouteParams = { role: 'customer' };
+    jest.mocked(getToken).mockResolvedValue('customer-fcm-token');
     const postSpy = jest.spyOn(ApiClient, 'post').mockRejectedValueOnce({
       response: { status: 401, data: { message: 'Invalid phone or OTP' } },
     });
@@ -105,6 +137,100 @@ describe('MorningPail screen regression suite', () => {
     await act(async () => {
       tree.unmount();
     });
+  });
+
+  it('sends the customer FCM token in the login request', async () => {
+    mockRouteParams = { role: 'customer' };
+    jest.mocked(getToken).mockResolvedValue('customer-fcm-token');
+    const user = {
+      id: 'customer-1',
+      role: 'customer',
+      name: 'Customer',
+      phone: '9999000011',
+      email: null,
+      address: null,
+      lat: null,
+      lng: null,
+      deliveryInstructions: null,
+      locationConfirmed: false,
+    };
+    const postSpy = jest
+      .spyOn(ApiClient, 'post')
+      .mockResolvedValue({ token: 'auth-token', user });
+    const store = makeStore();
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = ReactTestRenderer.create(
+        <Provider store={store}>
+          <Login />
+        </Provider>,
+      );
+    });
+
+    await act(async () => {
+      tree.root.findAllByType(TextInput)[0].props.onChangeText('9999000011');
+    });
+    const buttons = tree.root.findAllByType(TouchableOpacity);
+    await act(async () => {
+      await buttons[buttons.length - 1].props.onPress();
+    });
+
+    expect(postSpy).toHaveBeenCalledWith(
+      '/auth/login',
+      expect.objectContaining({
+        phone: '9999000011',
+        otp: '123456',
+        role: 'customer',
+        fcmToken: 'customer-fcm-token',
+      }),
+    );
+    await act(async () => tree.unmount());
+  });
+
+  it('continues customer login when FCM token retrieval fails', async () => {
+    mockRouteParams = { role: 'customer' };
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    jest.mocked(getToken).mockRejectedValue(new Error('FCM unavailable'));
+    const user = {
+      id: 'customer-1',
+      role: 'customer',
+      name: 'Customer',
+      phone: '9999000011',
+      email: null,
+      address: null,
+      lat: null,
+      lng: null,
+      deliveryInstructions: null,
+      locationConfirmed: false,
+    };
+    const postSpy = jest
+      .spyOn(ApiClient, 'post')
+      .mockResolvedValue({ token: 'auth-token', user });
+    const store = makeStore();
+    let tree!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = ReactTestRenderer.create(
+        <Provider store={store}>
+          <Login />
+        </Provider>,
+      );
+    });
+
+    await act(async () => {
+      tree.root.findAllByType(TextInput)[0].props.onChangeText('9999000011');
+    });
+    const buttons = tree.root.findAllByType(TouchableOpacity);
+    await act(async () => {
+      await buttons[buttons.length - 1].props.onPress();
+    });
+
+    expect(postSpy).toHaveBeenCalledWith('/auth/login', {
+      phone: '9999000011',
+      otp: '123456',
+      role: 'customer',
+    });
+    expect(mockReset).toHaveBeenCalled();
+    await act(async () => tree.unmount());
   });
 
   it('Home shows ErrorState on 500 failure', async () => {
@@ -180,13 +306,8 @@ describe('MorningPail screen regression suite', () => {
     });
   });
 
-  it('Notifications shows EmptyState when getList returns empty', async () => {
-    jest.spyOn(ApiClient, 'getList').mockResolvedValueOnce({
-      items: [],
-      page: 1,
-      limit: 20,
-      total: 0,
-    });
+  it('Notifications shows EmptyState when get returns empty', async () => {
+    jest.spyOn(ApiClient, 'get').mockResolvedValueOnce([]);
     const store = makeStore();
     let tree!: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {

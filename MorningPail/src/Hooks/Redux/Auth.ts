@@ -1,4 +1,11 @@
-import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
+import {
+  deleteToken,
+  getMessaging,
+  getToken,
+} from '@react-native-firebase/messaging';
+import { post } from '../../ApiClient/ApiClient';
+import { ENDPOINTS } from '../../ApiClient/Constants';
 import { Storage } from '../Storage';
 import { User, UserRole } from '../../Screens/Utils/Types';
 
@@ -13,6 +20,43 @@ const initialState: AuthState = {
   user: Storage.getUser(),
   role: Storage.getRole(),
 };
+
+export const logout = createAsyncThunk<
+  void,
+  void,
+  { state: { auth: AuthState } }
+>('auth/logout', async (_arg, { getState }) => {
+  const { token } = getState().auth;
+  let fcmToken = Storage.getFcmToken() ?? undefined;
+
+  if (!fcmToken) {
+    try {
+      fcmToken = (await getToken(getMessaging())) || undefined;
+    } catch (error) {
+      console.warn('Unable to retrieve an FCM token during logout.', error);
+    }
+  }
+
+  if (token) {
+    try {
+      await post(ENDPOINTS.AUTH_LOGOUT, fcmToken ? { fcmToken } : {});
+    } catch (error) {
+      console.warn('Unable to notify the backend during logout.', error);
+    }
+  }
+
+  try {
+    await deleteToken(getMessaging());
+  } catch (error) {
+    console.warn('Unable to delete the local FCM token during logout.', error);
+  }
+
+  try {
+    Storage.clearFcmToken();
+  } catch (error) {
+    console.warn('Unable to clear the stored FCM token during logout.', error);
+  }
+});
 
 const authSlice = createSlice({
   name: 'auth',
@@ -33,14 +77,16 @@ const authSlice = createSlice({
       state.user = action.payload;
       Storage.setUser(action.payload);
     },
-    logout: state => {
+  },
+  extraReducers: builder => {
+    builder.addCase(logout.fulfilled, state => {
       state.token = null;
       state.user = null;
       state.role = null;
       Storage.clearAuthStorage();
-    },
+    });
   },
 });
 
-export const { setCredentials, updateUser, logout } = authSlice.actions;
+export const { setCredentials, updateUser } = authSlice.actions;
 export default authSlice.reducer;

@@ -17,22 +17,26 @@ const SplashScreen: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    const bootstrap = async () => {
+    const syncServerTime = async () => {
       try {
         const timeRes = await get<ServerTimeResponse>(ENDPOINTS.TIME);
-        if (timeRes?.serverTime) {
-          Storage.setServerTimeOffset(
-            new Date(timeRes.serverTime).getTime() - Date.now(),
-          );
+        const serverTime = timeRes?.serverTime
+          ? new Date(timeRes.serverTime).getTime()
+          : NaN;
+        if (active && Number.isFinite(serverTime)) {
+          Storage.setServerTimeOffset(serverTime - Date.now());
         }
       } catch {
-        // Offline bootstrap continues with cached offsetMs
+        // Keep the cached offset when the server is unavailable.
       }
+    };
 
+    syncServerTime();
+
+    const timer = setTimeout(() => {
       if (!active) {
         return;
       }
-
       const token = Storage.getToken();
       const user = Storage.getUser();
       const role = Storage.getRole();
@@ -44,9 +48,8 @@ const SplashScreen: React.FC = () => {
       } else {
         navigation.reset({ index: 0, routes: [{ name: 'RoleSelect' }] });
       }
-    };
+    }, 350);
 
-    const timer = setTimeout(bootstrap, 350);
     return () => {
       active = false;
       clearTimeout(timer);

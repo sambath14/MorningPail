@@ -31,6 +31,7 @@ import {
   useOfflineSync,
 } from '../../../Hooks/OfflineQueue';
 import { logout } from '../../../Hooks/Redux/Auth';
+import { AppDispatch } from '../../../Hooks/Redux/Store';
 import { Storage } from '../../../Hooks/Storage';
 import { useLocationPermission } from '../../../Hooks/useLocationPermission';
 import { DarkTheme, Fonts } from '../../Utils/ColorFonts';
@@ -43,12 +44,12 @@ const LOCATION_PROMPTED_KEY = 'rider_location_prompted';
 const Route: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const dispatch = useDispatch();
+  const dispatch = useDispatch<AppDispatch>();
 
   const [showPermissionScreen, setShowPermissionScreen] = useState<boolean>(
     () => !MMKVStorage.getBoolean(LOCATION_PROMPTED_KEY),
   );
-  const locationPerm = useLocationPermission();
+  useLocationPermission();
   const isMountedRef = React.useRef(true);
   const [gpsOff, setGpsOff] = useState<boolean>(false);
   const [routeData, setRouteData] = useState<RiderRouteResponse | null>(null);

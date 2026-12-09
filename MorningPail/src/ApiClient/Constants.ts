@@ -11,6 +11,7 @@ export const BASE_URL = __DEV__ && !USE_HOSTED ? LOCAL_URL : HOSTED_URL;
 export const ENDPOINTS = {
   TIME: '/time',
   AUTH_LOGIN: '/auth/login',
+  AUTH_LOGOUT: '/auth/logout',
   CUSTOMER_PROFILE: '/customer/profile',
   CUSTOMER_LOCATION: '/customer/location',
   PRODUCTS: '/products',

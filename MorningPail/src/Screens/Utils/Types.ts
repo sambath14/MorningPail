@@ -4,6 +4,7 @@ import {
   Product,
   UserProfile,
 } from '../../ApiClient/ApiTypes';
+import { NavigatorScreenParams } from '@react-navigation/native';
 
 export type UserRole = 'customer' | 'rider';
 
@@ -47,7 +48,7 @@ export type RootStackParamList = {
   SplashScreen: undefined;
   RoleSelect: undefined;
   Login: { role: UserRole };
-  ConsumerTabs: undefined;
+  ConsumerTabs: NavigatorScreenParams<ConsumerTabParamList> | undefined;
   ProductDetails: { productId: string; product?: Product };
   Cart: undefined;
   SubscriptionDetails: { subscriptionId: string };

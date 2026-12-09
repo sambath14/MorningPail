@@ -14,7 +14,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import Header from '../../../Components/Header/Header';
 import ConfirmModal from '../../../Components/Modals/ConfirmModal';
 import { logout } from '../../../Hooks/Redux/Auth';
-import { RootState } from '../../../Hooks/Redux/Store';
+import { AppDispatch, RootState } from '../../../Hooks/Redux/Store';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
 import { HS, MS, VS } from '../../Utils/Constants';
 import { RootStackParamList } from '../../Utils/Types';
@@ -22,7 +22,7 @@ import { RootStackParamList } from '../../Utils/Types';
 const Account: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const dispatch = useDispatch();
+  const dispatch = useDispatch<AppDispatch>();
   const user = useSelector((state: RootState) => state.auth.user);
   const [logoutModal, setLogoutModal] = useState(false);
 

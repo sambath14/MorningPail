@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">MorningPail</string>
+    <string name="default_notification_channel_id">morningpail_default</string>
 </resources>

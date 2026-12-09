@@ -11,6 +11,7 @@ const KEYS = {
   TOKEN: 'auth_token',
   USER: 'auth_user',
   ROLE: 'auth_role',
+  FCM_TOKEN: 'fcm_token',
   RIDER_OFFLINE_QUEUE: 'rider_offline_queue',
   SERVER_TIME_OFFSET_MS: 'server_time_offset_ms',
   CART_ITEMS: 'consumer_cart_items',
@@ -52,6 +53,18 @@ export const Storage = {
 
   setRole(role: UserRole): void {
     MMKVStorage.set(KEYS.ROLE, role);
+  },
+
+  getFcmToken(): string | null {
+    return MMKVStorage.getString(KEYS.FCM_TOKEN) ?? null;
+  },
+
+  setFcmToken(token: string): void {
+    MMKVStorage.set(KEYS.FCM_TOKEN, token);
+  },
+
+  clearFcmToken(): void {
+    MMKVStorage.remove(KEYS.FCM_TOKEN);
   },
 
   clearAuthStorage(): void {

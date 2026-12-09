@@ -42,6 +42,7 @@ export interface LoginRequest {
   otp: string;
   role: 'customer' | 'rider';
   name?: string;
+  fcmToken?: string;
 }
 
 export interface LoginResponse {

@@ -27,7 +27,6 @@ jest.mock('@react-navigation/native', () => ({
     const ReactLib = require('react');
     ReactLib.useEffect(() => {
       cb();
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
   },
   createNavigationContainerRef: () => ({
@@ -80,9 +79,6 @@ describe('Infinite-loop & location-leak regression tests', () => {
     const getSpy = jest.spyOn(ApiClient, 'get').mockRejectedValue({
       response: { status: 500, data: { message: 'Server error' } },
     });
-    const getListSpy = jest.spyOn(ApiClient, 'getList').mockRejectedValue({
-      response: { status: 500, data: { message: 'Notifications error' } },
-    });
 
     const store = makeStore();
     let subTree!: ReactTestRenderer.ReactTestRenderer;
@@ -98,6 +94,7 @@ describe('Infinite-loop & location-leak regression tests', () => {
       subTree.unmount();
     });
 
+    getSpy.mockClear();
     let notifTree!: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
       notifTree = ReactTestRenderer.create(
@@ -106,7 +103,7 @@ describe('Infinite-loop & location-leak regression tests', () => {
         </Provider>,
       );
     });
-    expect(getListSpy).toHaveBeenCalledTimes(1);
+    expect(getSpy).toHaveBeenCalledTimes(1);
     await act(async () => {
       notifTree.unmount();
     });

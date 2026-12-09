@@ -21,6 +21,49 @@ jest.mock('react-native-mmkv', () => {
   };
 });
 
+jest.mock('@react-native-firebase/app', () => ({
+  default: jest.fn(),
+  getApp: jest.fn(),
+  getApps: jest.fn(() => []),
+  initializeApp: jest.fn(),
+}));
+
+jest.mock('@react-native-firebase/messaging', () => {
+  const instance = {
+    getToken: jest.fn(() => Promise.resolve('mock-fcm-token')),
+    getInitialNotification: jest.fn(() => Promise.resolve(null)),
+  };
+  return {
+    AuthorizationStatus: { AUTHORIZED: 1, PROVISIONAL: 2 },
+    deleteToken: jest.fn(() => Promise.resolve()),
+    getMessaging: jest.fn(() => instance),
+    getToken: jest.fn(() => Promise.resolve('mock-fcm-token')),
+    getInitialNotification: jest.fn(() => Promise.resolve(null)),
+    onMessage: jest.fn(() => jest.fn()),
+    onNotificationOpenedApp: jest.fn(() => jest.fn()),
+    onTokenRefresh: jest.fn(() => jest.fn()),
+    requestPermission: jest.fn(() => Promise.resolve(1)),
+    setBackgroundMessageHandler: jest.fn(),
+  };
+});
+
+jest.mock('@notifee/react-native', () => {
+  const instance = {
+    createChannel: jest.fn(() => Promise.resolve('morningpail_default')),
+    displayNotification: jest.fn(() => Promise.resolve('mock-notification')),
+    onForegroundEvent: jest.fn(() => jest.fn()),
+    onBackgroundEvent: jest.fn(),
+    getInitialNotification: jest.fn(() => Promise.resolve(null)),
+    requestPermission: jest.fn(() => Promise.resolve({ authorizationStatus: 1 })),
+  };
+  return {
+    __esModule: true,
+    AndroidImportance: { HIGH: 4 },
+    EventType: { PRESS: 1, ACTION_PRESS: 2 },
+    default: instance,
+  };
+});
+
 jest.mock('react-native-razorpay', () => ({
   open: jest.fn(() =>
     Promise.resolve({

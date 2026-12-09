@@ -17,6 +17,7 @@ import { ENDPOINTS } from '../../ApiClient/Constants';
 import CommonButton from '../../Components/CommonButton/CommonButton';
 import InputComponent from '../../Components/InputComponents/InputComponent';
 import { setCredentials } from '../../Hooks/Redux/Auth';
+import { getDeviceFcmToken } from '../../Services/NotificationService';
 import { Fonts, LightTheme } from '../Utils/ColorFonts';
 import { HS, MS, Toast, VS } from '../Utils/Constants';
 import { RootStackParamList } from '../Utils/Types';
@@ -52,6 +53,16 @@ const Login: React.FC = () => {
         otp: otp.trim(),
         role,
       };
+      if (role === 'customer') {
+        try {
+          const fcmToken = await getDeviceFcmToken();
+          if (fcmToken) {
+            payload.fcmToken = fcmToken;
+          }
+        } catch (error) {
+          console.warn('Unable to retrieve an FCM token before customer login.', error);
+        }
+      }
       const res = await post<LoginResponse>(ENDPOINTS.AUTH_LOGIN, payload);
       if (!res?.token || !res?.user) {
         throw new Error('Invalid login response');
