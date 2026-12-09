@@ -50,7 +50,7 @@ const SkipPause: React.FC = () => {
     }
     setSaving(true);
     try {
-      await post(ENDPOINTS.SUBSCRIPTION_SKIP(subscriptionId), {
+      await post(ENDPOINTS.CUSTOMER_SUBSCRIPTION_SKIP(subscriptionId), {
         dates: selectedDates,
       });
       Toast(`Skipped ${selectedDates.length} delivery date(s)`);

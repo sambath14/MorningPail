@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { extractErrorMessage, get } from '../../../ApiClient/ApiClient';
+import { extractErrorMessage, getList } from '../../../ApiClient/ApiClient';
+import { NotificationItem } from '../../../ApiClient/ApiTypes';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
 import EmptyState from '../../../Components/EmptyState/EmptyState';
 import ErrorState from '../../../Components/ErrorState/ErrorState';
@@ -9,10 +10,9 @@ import Header from '../../../Components/Header/Header';
 import Loader from '../../../Components/Loader/Loader';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
 import { HS, MS, VS } from '../../Utils/Constants';
-import { NotificationItem } from '../../Utils/Types';
 
 const Notifications: React.FC = () => {
-  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [items, setItems] = useState<NotificationItem[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -20,11 +20,10 @@ const Notifications: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const data = await get<
-        NotificationItem[] | { items?: NotificationItem[] }
-      >(ENDPOINTS.NOTIFICATIONS);
-      const list = Array.isArray(data) ? data : data?.items ?? [];
-      setItems(Array.isArray(list) ? list : []);
+      const res = await getList<NotificationItem>(
+        ENDPOINTS.CUSTOMER_NOTIFICATIONS,
+      );
+      setItems(res.items);
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -36,7 +35,7 @@ const Notifications: React.FC = () => {
     loadNotifications();
   }, [loadNotifications]);
 
-  if (loading) {
+  if (loading && items === null) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <Header title="Notifications" showBack />
@@ -44,6 +43,8 @@ const Notifications: React.FC = () => {
       </SafeAreaView>
     );
   }
+
+  const list = items ?? [];
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -53,17 +54,17 @@ const Notifications: React.FC = () => {
         <ErrorState message={error} onRetry={loadNotifications} />
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
-          {items.length === 0 ? (
+          {list.length === 0 ? (
             <EmptyState title="No notifications yet" />
           ) : (
-            items.map(item => (
+            list.map(item => (
               <View
-                key={String(item?.id ?? Math.random())}
-                style={[styles.card, !item?.read && styles.unreadCard]}
+                key={item.id}
+                style={[styles.card, item.readAt === null && styles.unreadCard]}
               >
-                <Text style={styles.title}>{item?.title ?? 'Notification'}</Text>
-                <Text style={styles.body}>{item?.body ?? ''}</Text>
-                <Text style={styles.time}>{item?.createdAt ?? ''}</Text>
+                <Text style={styles.title}>{item.title}</Text>
+                <Text style={styles.body}>{item.body}</Text>
+                <Text style={styles.time}>{item.createdAt}</Text>
               </View>
             ))
           )}

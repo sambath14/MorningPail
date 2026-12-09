@@ -16,70 +16,31 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Geolocation from '@react-native-community/geolocation';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useDispatch } from 'react-redux';
-import { get, post } from '../../../ApiClient/ApiClient';
+import { extractErrorMessage, get, post } from '../../../ApiClient/ApiClient';
+import {
+  RiderActionResult,
+  RiderRouteResponse,
+  RiderStop,
+  ServerTimeResponse,
+} from '../../../ApiClient/ApiTypes';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
+import EmptyState from '../../../Components/EmptyState/EmptyState';
+import ErrorState from '../../../Components/ErrorState/ErrorState';
 import Header from '../../../Components/Header/Header';
+import Loader from '../../../Components/Loader/Loader';
 import ConfirmModal from '../../../Components/Modals/ConfirmModal';
 import {
   getPendingOfflineActions,
-  QueuedRiderAction,
-  SyncActionResult,
   useOfflineSync,
 } from '../../../Hooks/OfflineQueue';
 import { logout } from '../../../Hooks/Redux/Auth';
 import { Storage } from '../../../Hooks/Storage';
 import { DarkTheme, Fonts } from '../../Utils/ColorFonts';
 import { HS, MMKVStorage, MS, Toast, VS } from '../../Utils/Constants';
-import { RiderStop, RootStackParamList } from '../../Utils/Types';
+import { OfflineQueueAction, RootStackParamList } from '../../Utils/Types';
 import LocationPermission from '../LocationPermission/LocationPermission';
 
 const LOCATION_PROMPTED_KEY = 'rider_location_prompted';
-
-const MOCK_STOPS: RiderStop[] = [
-  {
-    id: 'stop_1',
-    sequence: 1,
-    customerName: 'Ananya Sharma',
-    customerPhone: '9876543210',
-    address: 'Flat 402, Greenview Apts, Indiranagar',
-    landmark: 'Near Metro Pillar 64',
-    deliveryInstructions: 'Leave in insulated bag outside door',
-    latitude: 12.9784,
-    longitude: 77.6408,
-    items: [
-      { productName: 'A2 Desi Cow Milk', unit: '500 ml', quantity: 2 },
-      { productName: 'Malai Paneer', unit: '200 g', quantity: 1 },
-    ],
-    status: 'pending',
-  },
-  {
-    id: 'stop_2',
-    sequence: 2,
-    customerName: 'Vikram Menon',
-    customerPhone: '9845012345',
-    address: '14, 12th Main, HAL 2nd Stage',
-    landmark: 'Opposite Park',
-    deliveryInstructions: 'Ring bell once',
-    latitude: 12.9716,
-    longitude: 77.6412,
-    items: [
-      { productName: 'Full Cream Buffalo Milk', unit: '1 L', quantity: 1 },
-    ],
-    status: 'pending',
-  },
-  {
-    id: 'stop_3',
-    sequence: 3,
-    customerName: 'Priya Nair',
-    customerPhone: '9900112233',
-    address: 'B-12, Palm Meadows, Domlur',
-    latitude: 12.9611,
-    longitude: 77.6387,
-    items: [{ productName: 'A2 Desi Cow Milk', unit: '500 ml', quantity: 1 }],
-    status: 'delivered',
-    completedAt: '6:12 AM IST',
-  },
-];
 
 const Route: React.FC = () => {
   const navigation =
@@ -90,47 +51,80 @@ const Route: React.FC = () => {
     () => !MMKVStorage.getBoolean(LOCATION_PROMPTED_KEY),
   );
   const [gpsOff, setGpsOff] = useState<boolean>(false);
-  const [stops, setStops] = useState<RiderStop[]>(MOCK_STOPS);
+  const [routeData, setRouteData] = useState<RiderRouteResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [queuedStopIds, setQueuedStopIds] = useState<Set<string>>(new Set());
   const [refreshing, setRefreshing] = useState(false);
-  const [lockoutText, setLockoutText] = useState('00h 42m to 7:00 AM lockout');
+  const [lockoutText, setLockoutText] = useState('');
   const [logoutModal, setLogoutModal] = useState(false);
 
   const submitQueuedAction = useCallback(
-    async (action: QueuedRiderAction): Promise<SyncActionResult> => {
-      const endpoint =
-        action.action === 'delivered'
-          ? ENDPOINTS.RIDER_STOP_DELIVERED(action.stopId)
-          : ENDPOINTS.RIDER_STOP_NOT_DELIVERED(action.stopId);
-
-      const response = await post<{
-        status?: 'accepted' | 'duplicate' | 'rejected';
-        reason?: string;
-      }>(endpoint, {
-        clientActionId: action.clientActionId,
-        deviceTime: action.deviceTime,
-        serverTimeOffset: action.serverTimeOffset,
-        latitude: action.latitude,
-        longitude: action.longitude,
-        gpsTime: action.gpsTime,
-        photoUri: action.photoUri,
-        reason: action.reason,
-      });
-
-      return {
-        status: response?.status ?? 'accepted',
-        reason: response?.reason,
-      };
+    async (action: OfflineQueueAction): Promise<RiderActionResult> => {
+      if (action.action === 'delivered') {
+        return post<RiderActionResult>(
+          ENDPOINTS.RIDER_STOP_DELIVERED(action.stopId),
+          {
+            clientActionId: action.clientActionId,
+            photoBase64: action.photoBase64 ?? '',
+            lat: action.lat,
+            lng: action.lng,
+            gpsTime: action.gpsTime,
+            deviceTime: action.deviceTime,
+            offsetMs: action.offsetMs,
+          },
+        );
+      }
+      return post<RiderActionResult>(
+        ENDPOINTS.RIDER_STOP_NOT_DELIVERED(action.stopId),
+        {
+          clientActionId: action.clientActionId,
+          reason: action.reason ?? 'Customer unavailable',
+          lat: action.lat,
+          lng: action.lng,
+          deviceTime: action.deviceTime,
+          offsetMs: action.offsetMs,
+        },
+      );
     },
     [],
   );
 
   const handleRejected = useCallback(
-    (_action: QueuedRiderAction, reason: string) => {
+    (_action: OfflineQueueAction, reason: string) => {
       Toast(`Delivery rejected: ${reason}`);
     },
     [],
   );
+
+  const syncTimeOffset = useCallback(async () => {
+    try {
+      const res = await get<ServerTimeResponse>(ENDPOINTS.TIME);
+      if (res?.serverTime) {
+        const offset = new Date(res.serverTime).getTime() - Date.now();
+        Storage.setServerTimeOffset(offset);
+      }
+    } catch {
+      // Keep cached offsetMs when offline
+    }
+  }, []);
+
+  const loadRoute = useCallback(async () => {
+    setError(null);
+    await syncTimeOffset();
+    try {
+      const data = await get<RiderRouteResponse>(ENDPOINTS.RIDER_ROUTE);
+      if (data?.serverTime) {
+        const offset = new Date(data.serverTime).getTime() - Date.now();
+        Storage.setServerTimeOffset(offset);
+      }
+      setRouteData(data);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [syncTimeOffset]);
 
   const {
     isOnline,
@@ -140,7 +134,7 @@ const Route: React.FC = () => {
     uploadingTotal,
     lastRejection,
     refreshPendingCount,
-  } = useOfflineSync(submitQueuedAction, handleRejected);
+  } = useOfflineSync(submitQueuedAction, handleRejected, loadRoute);
 
   const checkLocationStatus = useCallback(async () => {
     if (Platform.OS === 'android') {
@@ -159,99 +153,47 @@ const Route: React.FC = () => {
     );
   }, []);
 
-  const syncTimeOffset = useCallback(async () => {
-    try {
-      const res = await get<{ serverTime: string }>('/time');
-      if (res?.serverTime) {
-        const offset = new Date(res.serverTime).getTime() - Date.now();
-        Storage.setServerTimeOffset(offset);
-      }
-    } catch {
-      // Keep existing MMKV serverTimeOffset when offline
-    }
-  }, []);
-
-  const loadRoute = useCallback(async () => {
-    await syncTimeOffset();
-    try {
-      const data = await get<{
-        stops: RiderStop[];
-        serverTime?: string;
-      }>(ENDPOINTS.RIDER_ROUTE);
-      if (data?.serverTime) {
-        const offset = new Date(data.serverTime).getTime() - Date.now();
-        Storage.setServerTimeOffset(offset);
-      }
-      if (Array.isArray(data?.stops) && data.stops.length > 0) {
-        setStops(data.stops);
-      }
-    } catch {
-      // Keep cached/mock stops when offline
-    }
-  }, [syncTimeOffset]);
-
-  const applyQueueOverlay = useCallback(() => {
-    const pending = getPendingOfflineActions();
-    refreshPendingCount();
-    setQueuedStopIds(new Set(pending.map(p => p.stopId)));
-    if (pending.length === 0) {
-      return;
-    }
-    setStops(prev =>
-      prev.map(stop => {
-        const match = pending.find(p => p.stopId === stop.id);
-        if (!match) {
-          return stop;
-        }
-        return {
-          ...stop,
-          status: match.action,
-          completedAt: new Date(match.deviceTime).toLocaleTimeString('en-IN', {
-            hour: 'numeric',
-            minute: '2-digit',
-          }),
-          latitude: match.latitude ?? stop.latitude,
-          longitude: match.longitude ?? stop.longitude,
-          failureReason: match.reason,
-        };
-      }),
-    );
-  }, [refreshPendingCount]);
-
   useFocusEffect(
     useCallback(() => {
-      applyQueueOverlay();
+      const pending = getPendingOfflineActions();
+      refreshPendingCount();
+      setQueuedStopIds(new Set(pending.map(p => p.stopId)));
       if (!showPermissionScreen) {
         checkLocationStatus();
+        loadRoute();
       }
-    }, [applyQueueOverlay, checkLocationStatus, showPermissionScreen]),
+    }, [
+      checkLocationStatus,
+      loadRoute,
+      refreshPendingCount,
+      showPermissionScreen,
+    ]),
   );
-
-  useEffect(() => {
-    if (!showPermissionScreen) {
-      loadRoute();
-    }
-  }, [loadRoute, showPermissionScreen]);
 
   useEffect(() => {
     const updateCountdown = () => {
       const offset = Storage.getServerTimeOffset();
       const now = new Date(Date.now() + offset);
+      const [hrsStr, minsStr] = (routeData?.lockoutTime ?? '07:00').split(':');
       const lockout = new Date(now);
-      lockout.setHours(7, 0, 0, 0);
+      lockout.setHours(Number(hrsStr) || 7, Number(minsStr) || 0, 0, 0);
       if (now >= lockout) {
-        setLockoutText('7:00 AM IST lockout reached');
+        setLockoutText(
+          `${routeData?.lockoutTime ?? '07:00'} IST lockout reached`,
+        );
         return;
       }
       const diff = lockout.getTime() - now.getTime();
       const hrs = Math.floor(diff / 3600000);
       const mins = Math.floor((diff % 3600000) / 60000);
-      setLockoutText(`${hrs}h ${mins}m to 7:00 AM IST lockout`);
+      setLockoutText(
+        `${hrs}h ${mins}m to ${routeData?.lockoutTime ?? '07:00'} IST lockout`,
+      );
     };
     updateCountdown();
     const timer = setInterval(updateCountdown, 30000);
     return () => clearInterval(timer);
-  }, []);
+  }, [routeData?.lockoutTime]);
 
   if (showPermissionScreen) {
     return (
@@ -268,11 +210,14 @@ const Route: React.FC = () => {
   const onRefresh = async () => {
     setRefreshing(true);
     await loadRoute();
-    applyQueueOverlay();
     setRefreshing(false);
   };
 
-  const openMaps = (lat: number, lng: number, label: string) => {
+  const openMaps = (lat: number | null, lng: number | null, label: string) => {
+    if (lat === null || lng === null) {
+      Toast('Customer coordinates unavailable');
+      return;
+    }
     const url = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
     Linking.openURL(url).catch(() => {
       Linking.openURL(`geo:${lat},${lng}?q=${encodeURIComponent(label)}`);
@@ -315,10 +260,36 @@ const Route: React.FC = () => {
     };
   };
 
+  if (loading && routeData === null) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <Header title="Rider Route" dark />
+        <Loader message="Loading route..." dark />
+      </SafeAreaView>
+    );
+  }
+
   const syncChip = getSyncChip();
+  const pendingQueue = getPendingOfflineActions();
+  const stops: RiderStop[] = (routeData?.stops ?? []).map(stop => {
+    const queued = pendingQueue.find(q => q.stopId === stop.stopId);
+    if (!queued) {
+      return stop;
+    }
+    return {
+      ...stop,
+      status: queued.action,
+      deliveredAt: queued.deviceTime,
+      notDeliveredReason: queued.reason ?? null,
+    };
+  });
+
   const deliveredCount = stops.filter(s => s.status === 'delivered').length;
   const pendingStops = stops.filter(s => s.status === 'pending');
   const completedStops = stops.filter(s => s.status !== 'pending');
+  const loadSummaryText = (routeData?.loadSummary ?? [])
+    .map(l => `${l.totalQty}× ${l.productName} (${l.unit})`)
+    .join(' • ');
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -339,165 +310,201 @@ const Route: React.FC = () => {
         }
       />
 
-      <ScrollView
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={onRefresh}
-            tintColor={DarkTheme.primary}
-          />
-        }
-      >
-        {/* GPS Off Banner */}
-        {gpsOff ? (
-          <View style={styles.gpsBanner}>
-            <Text style={styles.gpsBannerText}>
-              Location is off. Turn it on to record delivery locations
-            </Text>
-            <TouchableOpacity
-              style={styles.turnOnBtn}
-              onPress={() => Linking.openSettings()}
-            >
-              <Text style={styles.turnOnText}>Turn on</Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-
-        {/* Offline Banner (display only, no buttons) */}
-        {!isOnline ? (
-          <View style={styles.offlineBanner}>
-            <Icon
-              name="wifi-off"
-              size={MS(18)}
-              color={DarkTheme.onWarningContainer}
+      {error && routeData === null ? (
+        <ErrorState message={error} onRetry={loadRoute} dark />
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor={DarkTheme.primary}
             />
-            <Text style={styles.offlineText}>
-              No internet. Deliveries are saved on this phone and upload
-              automatically.
-            </Text>
-          </View>
-        ) : null}
-
-        {/* Server Rejection Banner */}
-        {lastRejection ? (
-          <View style={styles.rejectionBanner}>
-            <Text style={styles.rejectionText}>
-              Last sync rejection: {lastRejection}
-            </Text>
-          </View>
-        ) : null}
-
-        {/* Sync & Lockout Banner (display-only chip, no Sync now button) */}
-        <View style={styles.statusBanner}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.lockoutText}>{lockoutText}</Text>
-            <View style={[styles.syncPill, { backgroundColor: syncChip.bg }]}>
-              <Text style={[styles.syncText, { color: syncChip.fg }]}>
-                {syncChip.label}
+          }
+        >
+          {gpsOff ? (
+            <View style={styles.gpsBanner}>
+              <Text style={styles.gpsBannerText}>
+                Location is off. Turn it on to record delivery locations
               </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Progress & Load Summary */}
-        <View style={styles.progressCard}>
-          <Text style={styles.progressTitle}>
-            {deliveredCount} / {stops.length} Stops Delivered
-          </Text>
-          <Text style={styles.loadSummary}>
-            Load: 3× A2 Cow Milk (500 ml) • 1× Buffalo Milk (1 L) • 1× Paneer
-          </Text>
-        </View>
-
-        {/* Pending Stops */}
-        <Text style={styles.sectionTitle}>
-          Pending Stops ({pendingStops.length})
-        </Text>
-        {pendingStops.map(stop => (
-          <View key={stop.id} style={styles.stopCard}>
-            <TouchableOpacity
-              activeOpacity={0.85}
-              onPress={() =>
-                navigation.navigate('StopDetails', { stopId: stop.id })
-              }
-            >
-              <View style={styles.rowBetween}>
-                <Text style={styles.stopSeq}>Stop #{stop.sequence}</Text>
-                <Text style={styles.pendingTag}>PENDING</Text>
-              </View>
-              <Text style={styles.customerName}>{stop.customerName}</Text>
-              <Text style={styles.address}>{stop.address}</Text>
-              <Text style={styles.itemsText}>
-                {stop.items
-                  .map(i => `${i.quantity}× ${i.productName} (${i.unit})`)
-                  .join(' • ')}
-              </Text>
-            </TouchableOpacity>
-
-            <View style={styles.stopActions}>
               <TouchableOpacity
-                style={styles.navBtn}
-                onPress={() =>
-                  openMaps(stop.latitude, stop.longitude, stop.customerName)
-                }
+                style={styles.turnOnBtn}
+                onPress={() => Linking.openSettings()}
               >
-                <Icon
-                  name="navigation-variant"
-                  size={MS(18)}
-                  color={DarkTheme.onPrimaryContainer}
-                />
-                <Text style={styles.navBtnText}>Navigate</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.openBtn}
-                onPress={() =>
-                  navigation.navigate('StopDetails', { stopId: stop.id })
-                }
-              >
-                <Text style={styles.openBtnText}>Deliver / Update</Text>
+                <Text style={styles.turnOnText}>Turn on</Text>
               </TouchableOpacity>
             </View>
-          </View>
-        ))}
+          ) : null}
 
-        {/* Completed Stops */}
-        <Text style={styles.sectionTitle}>
-          Completed ({completedStops.length})
-        </Text>
-        {completedStops.map(stop => {
-          const isWaitingSync = queuedStopIds.has(stop.id);
-          return (
-            <View key={stop.id} style={[styles.stopCard, styles.completedCard]}>
-              <View style={styles.rowBetween}>
-                <Text style={styles.customerName}>{stop.customerName}</Text>
-                <Text
-                  style={
-                    stop.status === 'delivered' ? styles.doneTag : styles.failTag
-                  }
-                >
-                  {stop.status === 'delivered' ? 'DELIVERED' : 'NOT DELIVERED'}
+          {!isOnline ? (
+            <View style={styles.offlineBanner}>
+              <Icon
+                name="wifi-off"
+                size={MS(18)}
+                color={DarkTheme.onWarningContainer}
+              />
+              <Text style={styles.offlineText}>
+                No internet. Deliveries are saved on this phone and upload
+                automatically.
+              </Text>
+            </View>
+          ) : null}
+
+          {lastRejection ? (
+            <View style={styles.rejectionBanner}>
+              <Text style={styles.rejectionText}>
+                Last sync rejection: {lastRejection}
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={styles.statusBanner}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.lockoutText}>{lockoutText}</Text>
+              <View style={[styles.syncPill, { backgroundColor: syncChip.bg }]}>
+                <Text style={[styles.syncText, { color: syncChip.fg }]}>
+                  {syncChip.label}
                 </Text>
-              </View>
-              <Text style={styles.address}>{stop.address}</Text>
-              <View style={styles.completedMetaRow}>
-                <Text style={styles.completedTime}>
-                  {stop.completedAt ?? 'Recorded'} • Location recorded
-                </Text>
-                <Icon
-                  name={
-                    isWaitingSync ? 'clock-outline' : 'check-circle-outline'
-                  }
-                  size={MS(16)}
-                  color={
-                    isWaitingSync ? DarkTheme.warning : DarkTheme.success
-                  }
-                />
               </View>
             </View>
-          );
-        })}
-      </ScrollView>
+          </View>
+
+          <View style={styles.progressCard}>
+            <Text style={styles.progressTitle}>
+              {deliveredCount} / {stops.length} Stops Delivered
+            </Text>
+            {loadSummaryText ? (
+              <Text style={styles.loadSummary}>Load: {loadSummaryText}</Text>
+            ) : null}
+          </View>
+
+          {stops.length === 0 ? (
+            <EmptyState
+              title="No stops assigned today"
+              subtitle="Pull down to refresh your route."
+              dark
+            />
+          ) : (
+            <>
+              <Text style={styles.sectionTitle}>
+                Pending Stops ({pendingStops.length})
+              </Text>
+              {pendingStops.map(stop => (
+                <View key={stop.stopId} style={styles.stopCard}>
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() =>
+                      navigation.navigate('StopDetails', {
+                        stopId: stop.stopId,
+                      })
+                    }
+                  >
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.stopSeq}>Stop #{stop.order}</Text>
+                      <Text style={styles.pendingTag}>PENDING</Text>
+                    </View>
+                    <Text style={styles.customerName}>
+                      {stop.customer?.name ?? 'Customer'}
+                    </Text>
+                    <Text style={styles.address}>
+                      {stop.customer?.address ?? 'Address unavailable'}
+                    </Text>
+                    <Text style={styles.itemsText}>
+                      {(stop.items ?? [])
+                        .map(i => `${i.qty}× ${i.productName} (${i.unit})`)
+                        .join(' • ')}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <View style={styles.stopActions}>
+                    <TouchableOpacity
+                      style={styles.navBtn}
+                      onPress={() =>
+                        openMaps(
+                          stop.customer?.lat ?? null,
+                          stop.customer?.lng ?? null,
+                          stop.customer?.name ?? 'Customer',
+                        )
+                      }
+                    >
+                      <Icon
+                        name="navigation-variant"
+                        size={MS(18)}
+                        color={DarkTheme.onPrimaryContainer}
+                      />
+                      <Text style={styles.navBtnText}>Navigate</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.openBtn}
+                      onPress={() =>
+                        navigation.navigate('StopDetails', {
+                          stopId: stop.stopId,
+                        })
+                      }
+                    >
+                      <Text style={styles.openBtnText}>Deliver / Update</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+
+              <Text style={styles.sectionTitle}>
+                Completed ({completedStops.length})
+              </Text>
+              {completedStops.map(stop => {
+                const isWaitingSync = queuedStopIds.has(stop.stopId);
+                return (
+                  <View
+                    key={stop.stopId}
+                    style={[styles.stopCard, styles.completedCard]}
+                  >
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.customerName}>
+                        {stop.customer?.name ?? 'Customer'}
+                      </Text>
+                      <Text
+                        style={
+                          stop.status === 'delivered'
+                            ? styles.doneTag
+                            : styles.failTag
+                        }
+                      >
+                        {stop.status.toUpperCase()}
+                      </Text>
+                    </View>
+                    <Text style={styles.address}>
+                      {stop.customer?.address ?? ''}
+                    </Text>
+                    <View style={styles.completedMetaRow}>
+                      <Text style={styles.completedTime}>
+                        {stop.deliveredAt
+                          ? new Date(stop.deliveredAt).toLocaleTimeString(
+                              'en-IN',
+                              { hour: 'numeric', minute: '2-digit' },
+                            )
+                          : 'Recorded'}{' '}
+                        • Location recorded
+                      </Text>
+                      <Icon
+                        name={
+                          isWaitingSync
+                            ? 'clock-outline'
+                            : 'check-circle-outline'
+                        }
+                        size={MS(16)}
+                        color={
+                          isWaitingSync ? DarkTheme.warning : DarkTheme.success
+                        }
+                      />
+                    </View>
+                  </View>
+                );
+              })}
+            </>
+          )}
+        </ScrollView>
+      )}
 
       <ConfirmModal
         visible={logoutModal}

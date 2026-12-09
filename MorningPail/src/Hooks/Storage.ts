@@ -44,7 +44,7 @@ export const Storage = {
 
   getRole(): UserRole | null {
     const role = MMKVStorage.getString(KEYS.ROLE);
-    if (role === 'consumer' || role === 'rider') {
+    if (role === 'customer' || role === 'rider') {
       return role;
     }
     return null;

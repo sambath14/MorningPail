@@ -11,13 +11,14 @@ describe('Rider OfflineQueue', () => {
     Storage.setServerTimeOffset(1500);
   });
 
-  it('enqueues delivered action with UUID clientActionId, deviceTime, and serverTimeOffset', () => {
+  it('enqueues delivered action with UUID clientActionId, deviceTime, and offsetMs', () => {
     const entry = enqueueOfflineAction({
       stopId: 'stop_1',
       action: 'delivered',
-      latitude: 12.9784,
-      longitude: 77.6408,
+      lat: 12.9784,
+      lng: 77.6408,
       gpsTime: '2026-12-09T06:15:00.000Z',
+      photoBase64: 'data:image/jpeg;base64,abc',
       photoUri: 'file://proof.jpg',
     });
 
@@ -25,7 +26,7 @@ describe('Rider OfflineQueue', () => {
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
     );
     expect(entry.deviceTime).toBeTruthy();
-    expect(entry.serverTimeOffset).toBe(1500);
+    expect(entry.offsetMs).toBe(1500);
     expect(getPendingOfflineActions()).toHaveLength(1);
   });
 
@@ -42,10 +43,14 @@ describe('Rider OfflineQueue', () => {
     const result = await syncOfflineQueue(
       async action => {
         if (action.stopId === 'stop_1') {
-          return { status: 'accepted' };
+          return { result: 'accepted', reason: null, stopStatus: 'delivered' };
         }
         if (action.stopId === 'stop_2') {
-          return { status: 'rejected', reason: 'Lockout passed' };
+          return {
+            result: 'rejected',
+            reason: 'Lockout passed',
+            stopStatus: null,
+          };
         }
         throw new Error('Network Error');
       },

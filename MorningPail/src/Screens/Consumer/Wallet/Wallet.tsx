@@ -6,12 +6,29 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import RazorpayCheckout from 'react-native-razorpay';
 import { useSelector } from 'react-redux';
-import { get, post } from '../../../ApiClient/ApiClient';
+import {
+  extractErrorMessage,
+  get,
+  getList,
+  post,
+} from '../../../ApiClient/ApiClient';
+import {
+  CartPreviewRequest,
+  CartPreviewResponse,
+  CheckoutCreateOrderRequest,
+  CheckoutCreateOrderResponse,
+  CheckoutVerifyRequest,
+  CheckoutVerifyResponse,
+  HomeOffer,
+  WalletLedgerItem,
+  WalletResponse,
+} from '../../../ApiClient/ApiTypes';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
 import CommonButton from '../../../Components/CommonButton/CommonButton';
 import EmptyState from '../../../Components/EmptyState/EmptyState';
@@ -24,47 +41,21 @@ import { RootState } from '../../../Hooks/Redux/Store';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
 import { HS, MS, Toast, VS } from '../../Utils/Constants';
 import { formatRupeesFromPaise } from '../../Utils/Pricing';
-import {
-  CartPreviewResponse,
-  OfferBanner,
-  WalletTransaction,
-} from '../../Utils/Types';
 
 const PRESET_AMOUNTS = [500, 1000, 2000, 3000];
 
-const MOCK_TXNS: WalletTransaction[] = [
-  {
-    id: 'tx_1',
-    type: 'debit',
-    amount: 60,
-    description: 'Morning Delivery (1× Cow Milk)',
-    createdAt: 'Today, 6:18 AM IST',
-  },
-  {
-    id: 'tx_2',
-    type: 'credit',
-    amount: 500,
-    description: 'Wallet Recharge via Razorpay',
-    createdAt: 'Yesterday, 7:45 PM IST',
-  },
-];
-
 const Wallet: React.FC = () => {
   const user = useSelector((state: RootState) => state.auth.user);
-  const [balance, setBalance] = useState<number>(user?.walletBalance ?? 420);
+  const [wallet, setWallet] = useState<WalletResponse | null>(null);
+  const [transactions, setTransactions] = useState<WalletLedgerItem[] | null>(
+    null,
+  );
+  const [offerBanner, setOfferBanner] = useState<HomeOffer | null>(null);
   const [amount, setAmount] = useState<string>('2000');
   const [loading, setLoading] = useState(true);
   const [recharging, setRecharging] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [transactions, setTransactions] =
-    useState<WalletTransaction[]>(MOCK_TXNS);
-  const [offerBanner, setOfferBanner] = useState<OfferBanner | null>({
-    id: 3,
-    title: '5% recharge bonus',
-    type: 'recharge_bonus',
-    displayText: '5% bonus on ₹2,000+ (up to ₹200)',
-  });
   const [previewBonusPaise, setPreviewBonusPaise] = useState<number>(0);
   const [resultSheet, setResultSheet] = useState<{
     visible: boolean;
@@ -90,47 +81,41 @@ const Wallet: React.FC = () => {
   const loadWallet = useCallback(async () => {
     setError(null);
     try {
-      const [walletRes, homeRes] = await Promise.allSettled([
-        get<{
-          data?: { balancePaise?: number; transactions?: WalletTransaction[] };
-          balancePaise?: number;
-        }>(ENDPOINTS.WALLET),
-        get<{ data?: { offers?: OfferBanner[] }; offers?: OfferBanner[] }>(
-          ENDPOINTS.HOME,
-        ),
+      const [walletRes, ledgerRes, offersRes] = await Promise.allSettled([
+        get<WalletResponse>(ENDPOINTS.CUSTOMER_WALLET),
+        getList<WalletLedgerItem>(ENDPOINTS.CUSTOMER_WALLET_LEDGER),
+        get<HomeOffer[]>(ENDPOINTS.OFFERS),
       ]);
 
-      if (walletRes.status === 'fulfilled') {
-        const w = walletRes.value?.data ?? walletRes.value;
-        if (typeof w?.balancePaise === 'number') {
-          setBalance(Math.round(w.balancePaise / 100));
-        }
-        if (
-          'transactions' in w &&
-          Array.isArray(w.transactions) &&
-          w.transactions.length > 0
-        ) {
-          setTransactions(w.transactions);
-        }
+      if (walletRes.status === 'rejected') {
+        setError(extractErrorMessage(walletRes.reason));
+      } else {
+        setWallet(walletRes.value ?? null);
       }
 
-      if (homeRes.status === 'fulfilled') {
-        const offers = homeRes.value?.data?.offers ?? homeRes.value?.offers;
-        const rechargeOffer = offers?.find(o => o.type === 'recharge_bonus');
-        if (rechargeOffer) {
-          setOfferBanner(rechargeOffer);
-        }
+      if (ledgerRes.status === 'fulfilled') {
+        setTransactions(ledgerRes.value?.items ?? []);
+      } else {
+        setTransactions([]);
       }
-    } catch {
-      // Fallback to cached values
+
+      if (offersRes.status === 'fulfilled') {
+        const list = Array.isArray(offersRes.value) ? offersRes.value : [];
+        const rechargeOffer = list.find(o => o.type === 'recharge_bonus');
+        setOfferBanner(rechargeOffer ?? null);
+      }
+    } catch (err) {
+      setError(extractErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    loadWallet();
-  }, [loadWallet]);
+  useFocusEffect(
+    useCallback(() => {
+      loadWallet();
+    }, [loadWallet]),
+  );
 
   const numericAmount = Number(amount) || 0;
   const amountPaise = numericAmount * 100;
@@ -142,22 +127,20 @@ const Wallet: React.FC = () => {
     }
     const timer = setTimeout(async () => {
       try {
-        const res = await post<{
-          data?: CartPreviewResponse;
-        } & Partial<CartPreviewResponse>>(ENDPOINTS.CART_PREVIEW, {
+        const payload: CartPreviewRequest = {
           lines: [{ type: 'recharge', amountPaise }],
-        });
-        const preview = res?.data ?? res;
+        };
+        const preview = await post<CartPreviewResponse>(
+          ENDPOINTS.CART_PREVIEW,
+          payload,
+        );
         setPreviewBonusPaise(preview?.bonusPaise ?? 0);
       } catch {
-        // Fallback local estimate
-        setPreviewBonusPaise(
-          numericAmount >= 2000 ? Math.min(20000, Math.round(amountPaise * 0.05)) : 0,
-        );
+        setPreviewBonusPaise(0);
       }
     }, 300);
     return () => clearTimeout(timer);
-  }, [amountPaise, isOnline, numericAmount]);
+  }, [amountPaise, isOnline]);
 
   const handleRecharge = async () => {
     if (!isOnline) {
@@ -171,32 +154,20 @@ const Wallet: React.FC = () => {
 
     setRecharging(true);
     try {
-      const res = await post<{
-        data?: {
-          paymentId: number | string;
-          orderId: string;
-          amountPaise: number;
-          keyId: string;
-        };
-        paymentId?: number | string;
-        orderId?: string;
-        amountPaise?: number;
-        keyId?: string;
-      }>(ENDPOINTS.CART_CHECKOUT, {
+      const createPayload: CheckoutCreateOrderRequest = {
         lines: [{ type: 'recharge', amountPaise }],
         expectedPayablePaise: amountPaise,
-      });
-
-      const order = res?.data ?? res;
-      if (!order?.orderId || !order?.keyId) {
-        throw new Error('Unable to start recharge checkout');
-      }
+      };
+      const order = await post<CheckoutCreateOrderResponse>(
+        ENDPOINTS.CHECKOUT_CREATE_ORDER,
+        createPayload,
+      );
 
       const paymentData = await RazorpayCheckout.open({
         description: 'MorningPail Wallet Recharge',
-        currency: 'INR',
+        currency: order.currency,
         key: order.keyId,
-        amount: order.amountPaise ?? amountPaise,
+        amount: order.amountPaise,
         name: 'MorningPail',
         order_id: order.orderId,
         prefill: {
@@ -206,43 +177,24 @@ const Wallet: React.FC = () => {
         theme: { color: LightTheme.primary },
       });
 
-      const verifyRes = await post<{
-        data?: { walletCreditPaise?: number };
-        walletCreditPaise?: number;
-      }>(ENDPOINTS.PAYMENT_VERIFY, {
-        paymentId: order.paymentId,
+      const verifyPayload: CheckoutVerifyRequest = {
         razorpayOrderId: paymentData.razorpay_order_id,
         razorpayPaymentId: paymentData.razorpay_payment_id,
         razorpaySignature: paymentData.razorpay_signature,
-      });
+      };
+      const verifyRes = await post<CheckoutVerifyResponse>(
+        ENDPOINTS.CHECKOUT_VERIFY,
+        verifyPayload,
+      );
 
-      const creditedPaise =
-        verifyRes?.data?.walletCreditPaise ??
-        verifyRes?.walletCreditPaise ??
-        amountPaise + previewBonusPaise;
-      const creditedRupees = Math.round(creditedPaise / 100);
-
-      setBalance(b => b + creditedRupees);
-      setTransactions(prev => [
-        {
-          id: `tx_${Date.now()}`,
-          type: 'credit',
-          amount: creditedRupees,
-          description:
-            previewBonusPaise > 0
-              ? `Recharge ₹${numericAmount} + ${formatRupeesFromPaise(
-                  previewBonusPaise,
-                )} Bonus`
-              : 'Wallet Recharge',
-          createdAt: 'Just now',
-        },
-        ...prev,
-      ]);
+      await loadWallet();
       setResultSheet({
         visible: true,
         success: true,
         title: 'Recharge Successful',
-        message: `Wallet credited ${formatRupeesFromPaise(creditedPaise)}`,
+        message: `Wallet credited ${formatRupeesFromPaise(
+          verifyRes.walletCreditPaise,
+        )}`,
       });
     } catch (err: unknown) {
       const errObj = err as { code?: number; description?: string };
@@ -255,8 +207,7 @@ const Wallet: React.FC = () => {
           visible: true,
           success: false,
           title: 'Recharge Failed',
-          message:
-            errObj?.description ?? 'Payment could not be completed. Please retry.',
+          message: extractErrorMessage(err),
         });
       }
     } finally {
@@ -264,7 +215,7 @@ const Wallet: React.FC = () => {
     }
   };
 
-  if (loading) {
+  if (loading && wallet === null) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <Header title="Wallet" showConsumerActions />
@@ -272,6 +223,8 @@ const Wallet: React.FC = () => {
       </SafeAreaView>
     );
   }
+
+  const txList = transactions ?? [];
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -296,7 +249,9 @@ const Wallet: React.FC = () => {
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.balanceCard}>
             <Text style={styles.balanceLabel}>Available Balance</Text>
-            <Text style={styles.balanceValue}>₹{balance}</Text>
+            <Text style={styles.balanceValue}>
+              {formatRupeesFromPaise(wallet?.availablePaise ?? 0)}
+            </Text>
             <Text style={styles.balanceSub}>
               Auto-deducted daily after 7:00 AM delivery
             </Text>
@@ -361,13 +316,13 @@ const Wallet: React.FC = () => {
           </View>
 
           <Text style={styles.sectionTitle}>Recent Transactions</Text>
-          {transactions.length === 0 ? (
+          {txList.length === 0 ? (
             <EmptyState title="No transactions yet" />
           ) : (
-            transactions.map(tx => (
+            txList.map(tx => (
               <View key={tx.id} style={styles.txRow}>
                 <View style={styles.txLeft}>
-                  <Text style={styles.txDesc}>{tx.description}</Text>
+                  <Text style={styles.txDesc}>{tx.reason}</Text>
                   <Text style={styles.txDate}>{tx.createdAt}</Text>
                 </View>
                 <Text
@@ -381,7 +336,8 @@ const Wallet: React.FC = () => {
                     },
                   ]}
                 >
-                  {tx.type === 'credit' ? '+' : '−'}₹{tx.amount}
+                  {tx.type === 'credit' ? '+' : '−'}
+                  {formatRupeesFromPaise(tx.amountPaise)}
                 </Text>
               </View>
             ))

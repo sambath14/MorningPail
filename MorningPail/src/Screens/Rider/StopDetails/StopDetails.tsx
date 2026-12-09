@@ -14,7 +14,12 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Geolocation from '@react-native-community/geolocation';
 import { launchCamera } from 'react-native-image-picker';
+import { extractErrorMessage, get } from '../../../ApiClient/ApiClient';
+import { RiderRouteResponse, RiderStop } from '../../../ApiClient/ApiTypes';
+import { ENDPOINTS } from '../../../ApiClient/Constants';
+import ErrorState from '../../../Components/ErrorState/ErrorState';
 import Header from '../../../Components/Header/Header';
+import Loader from '../../../Components/Loader/Loader';
 import BottomSheet from '../../../Components/Modals/BottomSheet';
 import { enqueueOfflineAction } from '../../../Hooks/OfflineQueue';
 import { DarkTheme, Fonts } from '../../Utils/ColorFonts';
@@ -34,21 +39,47 @@ const StopDetails: React.FC = () => {
   const route = useRoute<RouteProp<RootStackParamList, 'StopDetails'>>();
   const stopId = route.params?.stopId ?? '';
 
+  const [stop, setStop] = useState<RiderStop | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [reasonSheet, setReasonSheet] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [locationState, setLocationState] = useState<
     'locating' | 'ready' | 'off'
   >('locating');
   const [coordsCache, setCoordsCache] = useState<{
-    latitude?: number;
-    longitude?: number;
+    lat?: number;
+    lng?: number;
     gpsTime?: string;
   }>({});
   const actionLockRef = useRef(false);
 
+  const loadStop = useCallback(async () => {
+    if (!stopId) {
+      setError('Missing stop ID');
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await get<RiderRouteResponse>(ENDPOINTS.RIDER_ROUTE);
+      const found = (data?.stops ?? []).find(s => s.stopId === stopId) ?? null;
+      if (!found) {
+        setError('Stop not found in today’s route');
+      } else {
+        setStop(found);
+      }
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [stopId]);
+
   const captureLocation = useCallback(async (): Promise<{
-    latitude?: number;
-    longitude?: number;
+    lat?: number;
+    lng?: number;
     gpsTime?: string;
   }> => {
     setLocationState('locating');
@@ -66,8 +97,8 @@ const StopDetails: React.FC = () => {
       Geolocation.getCurrentPosition(
         pos => {
           const captured = {
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
             gpsTime: new Date(pos.timestamp || Date.now()).toISOString(),
           };
           setCoordsCache(captured);
@@ -84,12 +115,13 @@ const StopDetails: React.FC = () => {
   }, [coordsCache]);
 
   useEffect(() => {
+    loadStop();
     captureLocation();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleDelivered = async () => {
-    if (actionLockRef.current || capturing) {
+    if (actionLockRef.current || capturing || !stopId) {
       return;
     }
     actionLockRef.current = true;
@@ -100,6 +132,7 @@ const StopDetails: React.FC = () => {
       const result = await launchCamera({
         mediaType: 'photo',
         quality: 0.7,
+        includeBase64: true,
         saveToPhotos: false,
       });
 
@@ -107,22 +140,24 @@ const StopDetails: React.FC = () => {
         return;
       }
 
-      const photoUri =
-        result.assets?.[0]?.uri ?? `mock_proof_${stopId}_${Date.now()}.jpg`;
+      const asset = result.assets?.[0];
+      const photoUri = asset?.uri ?? '';
+      const photoBase64 = asset?.base64
+        ? `data:${asset.type ?? 'image/jpeg'};base64,${asset.base64}`
+        : undefined;
+
+      if (!photoUri && !photoBase64) {
+        Toast('Photo proof is required for delivery');
+        return;
+      }
 
       navigation.navigate('PhotoConfirm', {
         stopId,
         photoUri,
-        latitude: coords.latitude,
-        longitude: coords.longitude,
+        photoBase64,
+        lat: coords.lat,
+        lng: coords.lng,
         gpsTime: coords.gpsTime ?? new Date().toISOString(),
-      } as RootStackParamList['PhotoConfirm']);
-    } catch {
-      navigation.navigate('PhotoConfirm', {
-        stopId,
-        photoUri: `mock_proof_${stopId}_${Date.now()}.jpg`,
-        latitude: coordsCache.latitude,
-        longitude: coordsCache.longitude,
       });
     } finally {
       setCapturing(false);
@@ -131,7 +166,7 @@ const StopDetails: React.FC = () => {
   };
 
   const handleNotDelivered = async (reason: string) => {
-    if (actionLockRef.current) {
+    if (actionLockRef.current || !stopId) {
       return;
     }
     actionLockRef.current = true;
@@ -142,8 +177,8 @@ const StopDetails: React.FC = () => {
         stopId,
         action: 'not_delivered',
         reason,
-        latitude: coords.latitude,
-        longitude: coords.longitude,
+        lat: coords.lat,
+        lng: coords.lng,
         gpsTime: coords.gpsTime,
       });
       Toast(`Queued Not Delivered: ${reason}`);
@@ -152,6 +187,15 @@ const StopDetails: React.FC = () => {
       actionLockRef.current = false;
     }
   };
+
+  if (loading && stop === null) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <Header title="Stop Details" showBack dark />
+        <Loader message="Loading stop..." dark />
+      </SafeAreaView>
+    );
+  }
 
   const locationStatusColor =
     locationState === 'ready'
@@ -171,69 +215,86 @@ const StopDetails: React.FC = () => {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <Header title="Stop Details" showBack dark />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        {locationState === 'off' ? (
-          <View style={styles.gpsBanner}>
-            <Text style={styles.gpsBannerText}>
-              Location is off. Turn it on to record delivery locations
-            </Text>
+      {error || !stop ? (
+        <ErrorState
+          message={error ?? 'Stop not found'}
+          onRetry={loadStop}
+          dark
+        />
+      ) : (
+        <>
+          <ScrollView contentContainerStyle={styles.content}>
+            {locationState === 'off' ? (
+              <View style={styles.gpsBanner}>
+                <Text style={styles.gpsBannerText}>
+                  Location is off. Turn it on to record delivery locations
+                </Text>
+                <TouchableOpacity
+                  style={styles.turnOnBtn}
+                  onPress={() => Linking.openSettings()}
+                >
+                  <Text style={styles.turnOnText}>Turn on</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
+            <View style={styles.locationRow}>
+              <Text style={styles.locationLabel}>Location:</Text>
+              <Text
+                style={[styles.locationStatus, { color: locationStatusColor }]}
+              >
+                {locationStatusLabel}
+              </Text>
+            </View>
+
+            <View style={styles.card}>
+              <Text style={styles.label}>Customer</Text>
+              <Text style={styles.name}>{stop.customer?.name ?? 'Customer'}</Text>
+              <Text style={styles.address}>
+                {stop.customer?.address ?? 'Address unavailable'}
+              </Text>
+            </View>
+
+            {stop.customer?.instructions ? (
+              <View style={styles.card}>
+                <Text style={styles.label}>Delivery Instructions</Text>
+                <Text style={styles.instructions}>
+                  {stop.customer.instructions}
+                </Text>
+              </View>
+            ) : null}
+
+            <View style={styles.card}>
+              <Text style={styles.label}>Items to Deliver</Text>
+              {(stop.items ?? []).map((item, idx) => (
+                <Text key={`${item.productName}_${idx}`} style={styles.item}>
+                  • {item.qty} × {item.productName} ({item.unit})
+                </Text>
+              ))}
+            </View>
+          </ScrollView>
+
+          <View style={styles.footer}>
             <TouchableOpacity
-              style={styles.turnOnBtn}
-              onPress={() => Linking.openSettings()}
+              style={styles.failBtn}
+              onPress={() => setReasonSheet(true)}
+              disabled={capturing}
             >
-              <Text style={styles.turnOnText}>Turn on</Text>
+              <Text style={styles.failText}>Not Delivered</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.deliverBtn}
+              onPress={handleDelivered}
+              disabled={capturing}
+            >
+              <Text style={styles.deliverText}>
+                {capturing ? 'Opening Camera...' : 'Mark Delivered'}
+              </Text>
             </TouchableOpacity>
           </View>
-        ) : null}
-
-        <View style={styles.locationRow}>
-          <Text style={styles.locationLabel}>Location:</Text>
-          <Text style={[styles.locationStatus, { color: locationStatusColor }]}>
-            {locationStatusLabel}
-          </Text>
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.label}>Customer</Text>
-          <Text style={styles.name}>Ananya Sharma</Text>
-          <Text style={styles.address}>
-            Flat 402, Greenview Apts, Indiranagar • Near Metro Pillar 64
-          </Text>
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.label}>Delivery Instructions</Text>
-          <Text style={styles.instructions}>
-            Leave in insulated bag outside door. Do not ring bell before 6:30 AM.
-          </Text>
-        </View>
-
-        <View style={styles.card}>
-          <Text style={styles.label}>Items to Deliver</Text>
-          <Text style={styles.item}>• 2 × A2 Desi Cow Milk (500 ml)</Text>
-          <Text style={styles.item}>• 1 × Malai Paneer (200 g)</Text>
-        </View>
-      </ScrollView>
-
-      <View style={styles.footer}>
-        <TouchableOpacity
-          style={styles.failBtn}
-          onPress={() => setReasonSheet(true)}
-          disabled={capturing}
-        >
-          <Text style={styles.failText}>Not Delivered</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.deliverBtn}
-          onPress={handleDelivered}
-          disabled={capturing}
-        >
-          <Text style={styles.deliverText}>
-            {capturing ? 'Opening Camera...' : 'Mark Delivered'}
-          </Text>
-        </TouchableOpacity>
-      </View>
+        </>
+      )}
 
       <BottomSheet
         visible={reasonSheet}

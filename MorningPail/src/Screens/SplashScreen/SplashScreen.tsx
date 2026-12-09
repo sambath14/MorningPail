@@ -3,6 +3,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { get } from '../../ApiClient/ApiClient';
+import { ServerTimeResponse } from '../../ApiClient/ApiTypes';
+import { ENDPOINTS } from '../../ApiClient/Constants';
 import { Storage } from '../../Hooks/Storage';
 import { Fonts, LightTheme } from '../Utils/ColorFonts';
 import { MS, VS } from '../Utils/Constants';
@@ -13,21 +16,41 @@ const SplashScreen: React.FC = () => {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   useEffect(() => {
-    const timer = setTimeout(() => {
+    let active = true;
+    const bootstrap = async () => {
+      try {
+        const timeRes = await get<ServerTimeResponse>(ENDPOINTS.TIME);
+        if (timeRes?.serverTime) {
+          Storage.setServerTimeOffset(
+            new Date(timeRes.serverTime).getTime() - Date.now(),
+          );
+        }
+      } catch {
+        // Offline bootstrap continues with cached offsetMs
+      }
+
+      if (!active) {
+        return;
+      }
+
       const token = Storage.getToken();
       const user = Storage.getUser();
       const role = Storage.getRole();
 
-      if (token && user && role === 'consumer') {
+      if (token && user && role === 'customer') {
         navigation.reset({ index: 0, routes: [{ name: 'ConsumerTabs' }] });
       } else if (token && user && role === 'rider') {
         navigation.reset({ index: 0, routes: [{ name: 'RiderRoute' }] });
       } else {
         navigation.reset({ index: 0, routes: [{ name: 'RoleSelect' }] });
       }
-    }, 650);
+    };
 
-    return () => clearTimeout(timer);
+    const timer = setTimeout(bootstrap, 350);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [navigation]);
 
   return (

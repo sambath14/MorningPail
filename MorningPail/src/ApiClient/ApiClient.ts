@@ -1,10 +1,37 @@
 import axios, { AxiosRequestConfig } from 'axios';
 import { createNavigationContainerRef } from '@react-navigation/native';
 import { BASE_URL } from './Constants';
+import { ApiPaginatedSuccess, ApiSuccess } from './ApiTypes';
 import { Storage } from '../Hooks/Storage';
 import { RootStackParamList } from '../Screens/Utils/Types';
 
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
+export interface PaginatedListResult<T> {
+  items: T[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export const assertSafeRequestUrl = (fullUrl: string): void => {
+  if (!__DEV__) {
+    return;
+  }
+  const withoutProtocol = fullUrl.replace(/^https?:\/\//, '');
+  const pathPart = withoutProtocol.includes('/')
+    ? withoutProtocol.slice(withoutProtocol.indexOf('/'))
+    : '';
+
+  if (
+    fullUrl.includes('undefined') ||
+    fullUrl.includes('null') ||
+    fullUrl.includes('[object') ||
+    pathPart.includes('//')
+  ) {
+    throw new Error(`Unsafe request URL detected: ${fullUrl}`);
+  }
+};
 
 const api = axios.create({
   baseURL: BASE_URL,
@@ -16,6 +43,8 @@ const api = axios.create({
 
 api.interceptors.request.use(
   config => {
+    const fullUrl = `${config.baseURL ?? ''}${config.url ?? ''}`;
+    assertSafeRequestUrl(fullUrl);
     const token = Storage.getToken();
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -68,8 +97,7 @@ api.interceptors.response.use(
     if (error?.response?.status === 401) {
       const url = config?.url ?? '';
       if (!url.includes('/auth/')) {
-        // Clears auth token & user, NEVER clears rider offline queue,
-        // and keeps user on current screen so error reason can be displayed
+        // Clears auth token & user, NEVER clears rider offline queue
         Storage.clearAuthStorage();
       }
     }
@@ -77,54 +105,80 @@ api.interceptors.response.use(
   },
 );
 
-function unwrapResponse<T>(body: unknown): T {
-  if (body && typeof body === 'object' && 'success' in body && 'data' in body) {
-    return (body as { data: T }).data;
-  }
-  return body as T;
-}
-
+/**
+ * Performs a GET request and returns the unwrapped inner `data` payload (`T`).
+ */
 export const get = async <T>(
   url: string,
   config?: AxiosRequestConfig,
 ): Promise<T> => {
-  const response = await api.get(url, config);
-  return unwrapResponse<T>(response.data);
+  const response = await api.get<ApiSuccess<T>>(url, config);
+  return response.data.data;
 };
 
+/**
+ * Performs a paginated GET request and returns `{ items, page, limit, total }`
+ * extracted from `{ data: [...], page, limit, total }`.
+ */
+export const getList = async <T>(
+  url: string,
+  config?: AxiosRequestConfig,
+): Promise<PaginatedListResult<T>> => {
+  const response = await api.get<ApiPaginatedSuccess<T>>(url, config);
+  const body = response.data;
+  return {
+    items: Array.isArray(body?.data) ? body.data : [],
+    page: body?.page ?? 1,
+    limit: body?.limit ?? 20,
+    total: body?.total ?? 0,
+  };
+};
+
+/**
+ * Performs a POST request and returns the unwrapped inner `data` payload (`T`).
+ */
 export const post = async <T>(
   url: string,
   data?: unknown,
   config?: AxiosRequestConfig,
 ): Promise<T> => {
-  const response = await api.post(url, data, config);
-  return unwrapResponse<T>(response.data);
+  const response = await api.post<ApiSuccess<T>>(url, data, config);
+  return response.data.data;
 };
 
+/**
+ * Performs a PATCH request and returns the unwrapped inner `data` payload (`T`).
+ */
 export const patch = async <T>(
   url: string,
   data?: unknown,
   config?: AxiosRequestConfig,
 ): Promise<T> => {
-  const response = await api.patch(url, data, config);
-  return unwrapResponse<T>(response.data);
+  const response = await api.patch<ApiSuccess<T>>(url, data, config);
+  return response.data.data;
 };
 
+/**
+ * Performs a PUT request and returns the unwrapped inner `data` payload (`T`).
+ */
 export const put = async <T>(
   url: string,
   data?: unknown,
   config?: AxiosRequestConfig,
 ): Promise<T> => {
-  const response = await api.put(url, data, config);
-  return unwrapResponse<T>(response.data);
+  const response = await api.put<ApiSuccess<T>>(url, data, config);
+  return response.data.data;
 };
 
+/**
+ * Performs a DELETE request and returns the unwrapped inner `data` payload (`T`).
+ */
 export const del = async <T>(
   url: string,
   config?: AxiosRequestConfig,
 ): Promise<T> => {
-  const response = await api.delete(url, config);
-  return unwrapResponse<T>(response.data);
+  const response = await api.delete<ApiSuccess<T>>(url, config);
+  return response.data.data;
 };
 
 export default api;

@@ -8,117 +8,46 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { useDispatch, useSelector } from 'react-redux';
-import { extractErrorMessage, get, post } from '../../../ApiClient/ApiClient';
+import { useDispatch } from 'react-redux';
+import { extractErrorMessage, get } from '../../../ApiClient/ApiClient';
+import {
+  AppSettings,
+  HomeOffer,
+  Product,
+  StreakResponse,
+  WalletResponse,
+} from '../../../ApiClient/ApiTypes';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
 import EmptyState from '../../../Components/EmptyState/EmptyState';
 import ErrorState from '../../../Components/ErrorState/ErrorState';
 import Header from '../../../Components/Header/Header';
 import Loader from '../../../Components/Loader/Loader';
 import ProductCard from '../../../Components/ProductCard/ProductCard';
-import StatusBadge from '../../../Components/StatusBadge/StatusBadge';
 import { addToCart } from '../../../Hooks/Redux/Cart';
-import { RootState } from '../../../Hooks/Redux/Store';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
 import { HS, MS, Toast, VS } from '../../Utils/Constants';
-import { OfferBanner, Product, RootStackParamList } from '../../Utils/Types';
-
-const MOCK_OFFERS: OfferBanner[] = [
-  {
-    id: 3,
-    title: '5% recharge bonus',
-    type: 'recharge_bonus',
-    discountType: 'percent',
-    value: 5,
-    displayText: '5% bonus on ₹2,000+ (up to ₹200)',
-  },
-];
-
-const MOCK_PRODUCTS: Product[] = [
-  {
-    id: '1',
-    name: 'Cow Milk',
-    unit: '500 ml',
-    price: 60,
-    pricePaise: 6000,
-    category: 'Milk',
-    subscribable: true,
-    allowOneTime: true,
-    allowSubscription: true,
-    subscriptionFrequencies: ['daily', 'alternate', 'weekdays'],
-    subscriptionPlanDays: [7, 14, 28, 30],
-    inStock: true,
-    badge: 'Bestseller',
-    description: 'Farm-fresh cow milk delivered chilled before 7 AM.',
-  },
-  {
-    id: '2',
-    name: 'Full Cream Buffalo Milk',
-    unit: '1 L',
-    price: 76,
-    pricePaise: 7600,
-    category: 'Milk',
-    subscribable: true,
-    allowOneTime: true,
-    allowSubscription: true,
-    subscriptionFrequencies: ['daily', 'alternate'],
-    subscriptionPlanDays: [7, 14, 28],
-    inStock: true,
-    description: 'Rich, creamy buffalo milk ideal for tea, curd, and paneer.',
-  },
-  {
-    id: '3',
-    name: 'Malai Paneer',
-    unit: '200 g',
-    price: 90,
-    pricePaise: 9000,
-    category: 'Curd & Paneer',
-    subscribable: false,
-    allowOneTime: true,
-    allowSubscription: false,
-    inStock: true,
-    badge: 'Fresh',
-    description: 'Soft, preservative-free malai paneer made fresh every morning.',
-  },
-  {
-    id: '4',
-    name: 'Artisanal Bilona Ghee',
-    unit: '500 ml',
-    price: 680,
-    pricePaise: 68000,
-    category: 'Ghee & Butter',
-    subscribable: false,
-    allowOneTime: true,
-    allowSubscription: false,
-    inStock: true,
-    description: 'Traditional hand-churned A2 bilona cow ghee.',
-  },
-];
+import { formatRupeesFromPaise } from '../../Utils/Pricing';
+import { RootStackParamList } from '../../Utils/Types';
 
 const Home: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const dispatch = useDispatch();
-  const user = useSelector((state: RootState) => state.auth.user);
 
-  const [products, setProducts] = useState<Product[]>(MOCK_PRODUCTS);
-  const [offers, setOffers] = useState<OfferBanner[]>(MOCK_OFFERS);
+  const [products, setProducts] = useState<Product[] | null>(null);
+  const [offers, setOffers] = useState<HomeOffer[] | null>(null);
+  const [streak, setStreak] = useState<StreakResponse | null>(null);
+  const [wallet, setWallet] = useState<WalletResponse | null>(null);
+  const [settings, setSettings] = useState<AppSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [tomorrowSkipped, setTomorrowSkipped] = useState(false);
-  const [cutoffText, setCutoffText] = useState('02h 14m left before 8:00 PM IST');
-
-  const walletBalance = user?.walletBalance ?? 120;
-  const dailySpend = 60;
-  const daysCover = Math.floor(walletBalance / dailySpend);
-  const isLowBalance = daysCover < 2;
 
   useEffect(() => {
     const unsub = NetInfo.addEventListener(state => {
@@ -132,72 +61,50 @@ const Home: React.FC = () => {
   const loadHomeData = useCallback(async () => {
     setError(null);
     try {
-      const [prodRes, homeRes] = await Promise.allSettled([
-        get<Product[] | { data?: Product[] }>(ENDPOINTS.PRODUCTS),
-        get<{ data?: { offers?: OfferBanner[] }; offers?: OfferBanner[] }>(
-          ENDPOINTS.HOME,
-        ),
-      ]);
+      const [prodRes, offersRes, streakRes, walletRes, settingsRes] =
+        await Promise.allSettled([
+          get<Product[]>(ENDPOINTS.PRODUCTS),
+          get<HomeOffer[]>(ENDPOINTS.OFFERS),
+          get<StreakResponse>(ENDPOINTS.STREAK),
+          get<WalletResponse>(ENDPOINTS.CUSTOMER_WALLET),
+          get<AppSettings>(ENDPOINTS.SETTINGS),
+        ]);
 
-      if (prodRes.status === 'fulfilled') {
-        const val = prodRes.value;
-        const list = Array.isArray(val) ? val : val?.data;
-        if (Array.isArray(list)) {
-          setProducts(
-            list.map(p => ({
-              ...p,
-              id: String(p?.id ?? ''),
-              name: p?.name ?? 'Product',
-              unit: p?.unit ?? '',
-              category: p?.category ?? 'Dairy',
-              price: p?.price ?? Math.round((p?.pricePaise ?? 0) / 100),
-              subscribable: Boolean(p?.allowSubscription ?? p?.subscribable),
-            })),
-          );
-        }
-      } else if (prodRes.status === 'rejected') {
-        const reason = prodRes.reason as { response?: unknown };
-        if (reason?.response) {
-          setError(extractErrorMessage(reason));
-        }
+      if (prodRes.status === 'rejected') {
+        setError(extractErrorMessage(prodRes.reason));
+      } else {
+        setProducts(Array.isArray(prodRes.value) ? prodRes.value : []);
       }
 
-      if (homeRes.status === 'fulfilled') {
-        const serverOffers =
-          homeRes.value?.data?.offers ?? homeRes.value?.offers;
-        if (Array.isArray(serverOffers)) {
-          setOffers(serverOffers);
-        }
+      if (offersRes.status === 'fulfilled') {
+        setOffers(Array.isArray(offersRes.value) ? offersRes.value : []);
+      } else {
+        setOffers([]);
       }
-    } catch {
-      // Fallback to mock data if offline/unreachable
+
+      if (streakRes.status === 'fulfilled') {
+        setStreak(streakRes.value ?? null);
+      }
+
+      if (walletRes.status === 'fulfilled') {
+        setWallet(walletRes.value ?? null);
+      }
+
+      if (settingsRes.status === 'fulfilled') {
+        setSettings(settingsRes.value ?? null);
+      }
+    } catch (err) {
+      setError(extractErrorMessage(err));
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    loadHomeData();
-  }, [loadHomeData]);
-
-  useEffect(() => {
-    const updateCutoff = () => {
-      const now = new Date();
-      const cutoff = new Date(now);
-      cutoff.setHours(20, 0, 0, 0);
-      if (now >= cutoff) {
-        setCutoffText('8:00 PM IST cutoff passed for tomorrow');
-        return;
-      }
-      const diffMs = cutoff.getTime() - now.getTime();
-      const hrs = Math.floor(diffMs / 3600000);
-      const mins = Math.floor((diffMs % 3600000) / 60000);
-      setCutoffText(`${hrs}h ${mins}m left before 8:00 PM IST cutoff`);
-    };
-    updateCutoff();
-    const timer = setInterval(updateCutoff, 60000);
-    return () => clearInterval(timer);
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      loadHomeData();
+    }, [loadHomeData]),
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -206,9 +113,11 @@ const Home: React.FC = () => {
   };
 
   const handleQuickAdd = (product: Product) => {
-    const isSubscribable = product.allowSubscription ?? product.subscribable;
-    if (isSubscribable) {
-      navigation.navigate('ProductDetails', { product });
+    if (product.allowSubscription) {
+      navigation.navigate('ProductDetails', {
+        productId: product.id,
+        product,
+      });
       return;
     }
     dispatch(
@@ -222,40 +131,24 @@ const Home: React.FC = () => {
     Toast(`${product.name} added to cart`);
   };
 
-  const handleSkipTomorrow = async () => {
-    try {
-      await post(ENDPOINTS.SUBSCRIPTION_SKIP('active'), {
-        date: new Date(Date.now() + 86400000).toISOString().slice(0, 10),
-      });
-    } catch {
-      // Optimistic toggle
-    }
-    setTomorrowSkipped(prev => !prev);
-    Toast(
-      tomorrowSkipped
-        ? 'Tomorrow delivery resumed'
-        : 'Tomorrow delivery skipped',
-    );
-  };
-
-  const categories = Array.from(new Set(products.map(p => p.category)));
-
-  if (loading) {
+  if (loading && products === null) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
-        <Header title="MorningPail" showConsumerActions unreadNotifications={2} />
+        <Header title="MorningPail" showConsumerActions />
         <Loader message="Loading fresh dairy..." />
       </SafeAreaView>
     );
   }
 
+  const productList = products ?? [];
+  const offerList = offers ?? [];
+  const categories = Array.from(
+    new Set(productList.map(p => p?.category ?? 'Dairy')),
+  );
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <Header
-        title="MorningPail"
-        showConsumerActions
-        unreadNotifications={2}
-      />
+      <Header title="MorningPail" showConsumerActions />
 
       {!isOnline ? (
         <View style={styles.offlineBanner}>
@@ -272,7 +165,7 @@ const Home: React.FC = () => {
 
       {error ? (
         <ErrorState message={error} onRetry={loadHomeData} />
-      ) : products.length === 0 ? (
+      ) : productList.length === 0 ? (
         <EmptyState
           title="No products available"
           subtitle="Check back soon for fresh morning deliveries."
@@ -286,31 +179,33 @@ const Home: React.FC = () => {
           }
         >
           {/* Streak Card */}
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() => navigation.navigate('Rewards')}
-            style={styles.streakCard}
-          >
-            <View style={styles.streakLeft}>
-              <Icon name="fire" size={MS(28)} color="#F59E0B" />
-              <View style={styles.streakTextWrap}>
-                <Text style={styles.streakTitle}>
-                  {user?.streakDays ?? 12}-Day Morning Streak
-                </Text>
-                <Text style={styles.streakSub}>
-                  2 more days to unlock ₹50 dairy cashback
-                </Text>
+          {streak ? (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => navigation.navigate('Rewards')}
+              style={styles.streakCard}
+            >
+              <View style={styles.streakLeft}>
+                <Icon name="fire" size={MS(28)} color="#F59E0B" />
+                <View style={styles.streakTextWrap}>
+                  <Text style={styles.streakTitle}>
+                    {streak.current}-Day Morning Streak
+                  </Text>
+                  <Text style={styles.streakSub}>
+                    Longest: {streak.longest} days
+                  </Text>
+                </View>
               </View>
-            </View>
-            <Icon
-              name="chevron-right"
-              size={MS(22)}
-              color={LightTheme.outline}
-            />
-          </TouchableOpacity>
+              <Icon
+                name="chevron-right"
+                size={MS(22)}
+                color={LightTheme.outline}
+              />
+            </TouchableOpacity>
+          ) : null}
 
           {/* Low-Balance Warning */}
-          {isLowBalance ? (
+          {wallet?.lowBalance?.isLow ? (
             <View style={styles.lowBalanceCard}>
               <View style={styles.lowBalanceLeft}>
                 <Icon
@@ -320,10 +215,15 @@ const Home: React.FC = () => {
                 />
                 <View style={styles.lowBalanceText}>
                   <Text style={styles.lowBalanceTitle}>
-                    Low Wallet Balance (₹{walletBalance})
+                    Low Wallet Balance (
+                    {formatRupeesFromPaise(wallet.availablePaise)})
                   </Text>
                   <Text style={styles.lowBalanceSub}>
-                    Covers less than 2 days of deliveries. Recharge now.
+                    Covers {wallet.lowBalance.coveredDays} day(s). Suggested
+                    recharge:{' '}
+                    {formatRupeesFromPaise(
+                      wallet.lowBalance.suggestedAmountPaise,
+                    )}
                   </Text>
                 </View>
               </View>
@@ -336,31 +236,23 @@ const Home: React.FC = () => {
             </View>
           ) : null}
 
-          {/* Tomorrow's Delivery Summary */}
-          <View style={styles.summaryCard}>
-            <View style={styles.summaryTop}>
-              <Text style={styles.sectionTitle}>Tomorrow’s Delivery</Text>
-              <StatusBadge
-                label={tomorrowSkipped ? 'Skipped' : 'Scheduled'}
-                variant={tomorrowSkipped ? 'warning' : 'success'}
+          {/* Cutoff Info */}
+          {settings ? (
+            <View style={styles.cutoffBanner}>
+              <Icon
+                name="clock-outline"
+                size={MS(16)}
+                color={LightTheme.primary}
               />
-            </View>
-            <Text style={styles.summaryItems}>
-              2× Cow Milk (500 ml) • 1× Malai Paneer (200 g)
-            </Text>
-            <Text style={styles.cutoffText}>{cutoffText}</Text>
-            <TouchableOpacity
-              onPress={handleSkipTomorrow}
-              style={styles.skipBtn}
-            >
-              <Text style={styles.skipBtnText}>
-                {tomorrowSkipped ? 'Undo Skip' : 'Skip Tomorrow'}
+              <Text style={styles.cutoffBannerText}>
+                Order cutoff: {settings.orderCutoff} IST • Delivered before{' '}
+                {settings.riderLockout} IST
               </Text>
-            </TouchableOpacity>
-          </View>
+            </View>
+          ) : null}
 
-          {/* Server Offers Slider (displayText) */}
-          {offers.length > 0 ? (
+          {/* Server Offers Slider */}
+          {offerList.length > 0 ? (
             <>
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>Offers for You</Text>
@@ -370,9 +262,9 @@ const Home: React.FC = () => {
                 showsHorizontalScrollIndicator={false}
                 style={styles.offersSlider}
               >
-                {offers.map(offer => (
+                {offerList.map(offer => (
                   <TouchableOpacity
-                    key={String(offer.id)}
+                    key={offer.id}
                     style={styles.offerBanner}
                     onPress={() => navigation.navigate('Wallet' as never)}
                   >
@@ -393,13 +285,16 @@ const Home: React.FC = () => {
           <FlatList
             horizontal
             showsHorizontalScrollIndicator={false}
-            data={products}
+            data={productList}
             keyExtractor={item => item.id}
             renderItem={({ item }) => (
               <ProductCard
                 product={item}
                 onPress={() =>
-                  navigation.navigate('ProductDetails', { product: item })
+                  navigation.navigate('ProductDetails', {
+                    productId: item.id,
+                    product: item,
+                  })
                 }
                 onQuickAdd={() => handleQuickAdd(item)}
               />
@@ -411,15 +306,18 @@ const Home: React.FC = () => {
             <View key={category} style={styles.groupBlock}>
               <Text style={styles.groupTitle}>{category}</Text>
               <View style={styles.grid}>
-                {products
-                  .filter(p => p.category === category)
+                {productList
+                  .filter(p => (p?.category ?? 'Dairy') === category)
                   .map(item => (
                     <ProductCard
                       key={`${category}_${item.id}`}
                       product={item}
                       compact
                       onPress={() =>
-                        navigation.navigate('ProductDetails', { product: item })
+                        navigation.navigate('ProductDetails', {
+                          productId: item.id,
+                          product: item,
+                        })
                       }
                       onQuickAdd={() => handleQuickAdd(item)}
                     />
@@ -524,44 +422,20 @@ const styles = StyleSheet.create({
     fontSize: MS(12),
     fontWeight: '600',
   },
-  summaryCard: {
-    backgroundColor: LightTheme.surface,
-    borderRadius: MS(14),
-    padding: MS(14),
-    borderWidth: 1,
-    borderColor: LightTheme.outlineVariant,
-    marginBottom: VS(18),
-  },
-  summaryTop: {
+  cutoffBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  summaryItems: {
-    marginTop: VS(8),
-    fontFamily: Fonts.medium,
-    fontSize: MS(14),
-    color: LightTheme.onSurface,
-  },
-  cutoffText: {
-    marginTop: VS(4),
-    fontFamily: Fonts.regular,
-    fontSize: MS(12),
-    color: LightTheme.warning,
-  },
-  skipBtn: {
-    marginTop: VS(10),
-    alignSelf: 'flex-start',
+    gap: HS(8),
+    backgroundColor: LightTheme.primarySoft,
+    borderRadius: MS(10),
     paddingHorizontal: HS(12),
-    paddingVertical: VS(6),
-    borderRadius: MS(8),
-    backgroundColor: LightTheme.surfaceVariant,
+    paddingVertical: VS(9),
+    marginBottom: VS(14),
   },
-  skipBtnText: {
-    fontFamily: Fonts.semiBold,
+  cutoffBannerText: {
+    fontFamily: Fonts.medium,
     fontSize: MS(12),
-    fontWeight: '600',
-    color: LightTheme.onSecondaryContainer,
+    color: LightTheme.primary,
   },
   sectionHeader: {
     marginTop: VS(6),

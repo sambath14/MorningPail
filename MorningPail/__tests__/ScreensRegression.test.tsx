@@ -73,7 +73,7 @@ describe('MorningPail screen regression suite', () => {
   });
 
   it('Login renders and shows API 401 error without crashing or leaving screen', async () => {
-    mockRouteParams = { role: 'consumer' };
+    mockRouteParams = { role: 'customer' };
     const postSpy = jest.spyOn(ApiClient, 'post').mockRejectedValueOnce({
       response: { status: 401, data: { message: 'Invalid phone or OTP' } },
     });
@@ -90,7 +90,7 @@ describe('MorningPail screen regression suite', () => {
 
     const textInputs = tree.root.findAllByType(TextInput);
     await act(async () => {
-      textInputs[0].props.onChangeText('9876543210');
+      textInputs[0].props.onChangeText('9999000011');
     });
 
     const buttons = tree.root.findAllByType(TouchableOpacity);
@@ -107,7 +107,7 @@ describe('MorningPail screen regression suite', () => {
     });
   });
 
-  it('Home shows Loader while in flight and renders ErrorState on 500 failure', async () => {
+  it('Home shows ErrorState on 500 failure', async () => {
     jest.spyOn(ApiClient, 'get').mockRejectedValue({
       response: { status: 500, data: { message: 'Internal Server Error' } },
     });
@@ -148,6 +148,7 @@ describe('MorningPail screen regression suite', () => {
 
   it('Subscriptions shows EmptyState when API returns empty array and ErrorState on 404', async () => {
     jest.spyOn(ApiClient, 'get').mockResolvedValueOnce([]);
+    jest.spyOn(ApiClient, 'get').mockResolvedValueOnce({ month: '2026-12', days: [] });
     const store = makeStore();
     let tree!: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
@@ -165,6 +166,7 @@ describe('MorningPail screen regression suite', () => {
     jest.spyOn(ApiClient, 'get').mockRejectedValueOnce({
       response: { status: 404, data: { message: 'Subscriptions not found' } },
     });
+    jest.spyOn(ApiClient, 'get').mockResolvedValueOnce({ month: '2026-12', days: [] });
     await act(async () => {
       tree = ReactTestRenderer.create(
         <Provider store={store}>
@@ -178,8 +180,13 @@ describe('MorningPail screen regression suite', () => {
     });
   });
 
-  it('Notifications shows EmptyState when API returns empty', async () => {
-    jest.spyOn(ApiClient, 'get').mockResolvedValueOnce([]);
+  it('Notifications shows EmptyState when getList returns empty', async () => {
+    jest.spyOn(ApiClient, 'getList').mockResolvedValueOnce({
+      items: [],
+      page: 1,
+      limit: 20,
+      total: 0,
+    });
     const store = makeStore();
     let tree!: ReactTestRenderer.ReactTestRenderer;
     await act(async () => {
@@ -195,21 +202,38 @@ describe('MorningPail screen regression suite', () => {
     });
   });
 
-  it('Cart renders EmptyState when empty and Wallet renders balance + offer', async () => {
-    jest.spyOn(ApiClient, 'get').mockResolvedValue({ balancePaise: 42000 });
+  it('Cart renders EmptyState when empty and Wallet renders balance', async () => {
+    jest.spyOn(ApiClient, 'get').mockResolvedValue({
+      balancePaise: 89600,
+      reservedPaise: 0,
+      availablePaise: 89600,
+      updatedAt: '2026-12-09T11:50:12.345Z',
+      lowBalance: { isLow: false, coveredDays: 14, suggestedAmountPaise: 0 },
+    });
+    jest.spyOn(ApiClient, 'getList').mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 20,
+      total: 0,
+    });
     const store = makeStore({
       auth: {
         token: 't',
-        role: 'consumer',
+        role: 'customer',
         user: {
           id: '1',
+          role: 'customer',
           name: 'Ananya',
-          phone: '9876543210',
-          role: 'consumer',
-          walletBalance: 420,
+          phone: '9999000011',
+          email: null,
+          address: null,
+          lat: null,
+          lng: null,
+          deliveryInstructions: null,
+          locationConfirmed: false,
         },
       },
-      cart: { items: [], appliedCoupon: null, discountAmount: 0 },
+      cart: { items: [], offerCode: null },
     });
 
     let cartTree!: ReactTestRenderer.ReactTestRenderer;
@@ -242,7 +266,10 @@ describe('MorningPail screen regression suite', () => {
   it('Rider Route, StopDetails, and PhotoConfirm render safely with missing params', async () => {
     MMKVStorage.set('rider_location_prompted', true);
     jest.spyOn(ApiClient, 'get').mockResolvedValue({
+      date: '2026-12-09',
+      lockoutTime: '07:00',
       serverTime: '2026-12-09T06:10:00+05:30',
+      loadSummary: [],
       stops: [],
     });
 
@@ -269,7 +296,7 @@ describe('MorningPail screen regression suite', () => {
         </Provider>,
       );
     });
-    expect(getAllText(stopTree)).toContain('Stop Details');
+    expect(getAllText(stopTree)).toContain('Missing stop ID');
     await act(async () => {
       stopTree.unmount();
     });

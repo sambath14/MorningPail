@@ -10,19 +10,15 @@ import { DarkTheme, Fonts } from '../../Utils/ColorFonts';
 import { HS, MS, Toast, VS } from '../../Utils/Constants';
 import { RootStackParamList } from '../../Utils/Types';
 
-type PhotoConfirmRouteParams = RootStackParamList['PhotoConfirm'] & {
-  gpsTime?: string;
-};
-
 const PhotoConfirm: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const route =
-    useRoute<RouteProp<{ PhotoConfirm: PhotoConfirmRouteParams }, 'PhotoConfirm'>>();
+  const route = useRoute<RouteProp<RootStackParamList, 'PhotoConfirm'>>();
   const stopId = route.params?.stopId ?? '';
   const photoUri = route.params?.photoUri ?? '';
-  const latitude = route.params?.latitude;
-  const longitude = route.params?.longitude;
+  const photoBase64 = route.params?.photoBase64;
+  const lat = route.params?.lat;
+  const lng = route.params?.lng;
   const gpsTime = route.params?.gpsTime;
   const submittedRef = useRef(false);
 
@@ -33,7 +29,7 @@ const PhotoConfirm: React.FC = () => {
   });
 
   const handleUsePhoto = () => {
-    if (submittedRef.current) {
+    if (submittedRef.current || !stopId) {
       return;
     }
     submittedRef.current = true;
@@ -42,8 +38,9 @@ const PhotoConfirm: React.FC = () => {
       stopId,
       action: 'delivered',
       photoUri,
-      latitude,
-      longitude,
+      photoBase64,
+      lat,
+      lng,
       gpsTime: capturedTime,
     });
     Toast('Delivery saved to offline queue');
@@ -82,7 +79,6 @@ const PhotoConfirm: React.FC = () => {
           )}
         </View>
 
-        {/* Coordinates + Time Chip */}
         <View style={styles.coordChip}>
           <Icon
             name="map-marker-check"
@@ -90,8 +86,8 @@ const PhotoConfirm: React.FC = () => {
             color={DarkTheme.success}
           />
           <Text style={styles.coordChipText}>
-            {latitude !== undefined && longitude !== undefined
-              ? `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
+            {lat !== undefined && lng !== undefined
+              ? `${lat.toFixed(5)}, ${lng.toFixed(5)}`
               : 'Location recorded'}{' '}
             • {formattedTime}
           </Text>

@@ -1,17 +1,21 @@
-import React, { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Geolocation from '@react-native-community/geolocation';
 import { useDispatch, useSelector } from 'react-redux';
-import { extractErrorMessage, put } from '../../../ApiClient/ApiClient';
+import { extractErrorMessage, get, patch } from '../../../ApiClient/ApiClient';
+import { UpdateProfileRequest, UserProfile } from '../../../ApiClient/ApiTypes';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
 import CommonButton from '../../../Components/CommonButton/CommonButton';
+import ErrorState from '../../../Components/ErrorState/ErrorState';
 import Header from '../../../Components/Header/Header';
 import InputComponent from '../../../Components/InputComponents/InputComponent';
+import Loader from '../../../Components/Loader/Loader';
 import { updateUser } from '../../../Hooks/Redux/Auth';
 import { RootState } from '../../../Hooks/Redux/Store';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
 import { HS, MS, Toast, VS } from '../../Utils/Constants';
-import { User } from '../../Utils/Types';
 
 const Profile: React.FC = () => {
   const dispatch = useDispatch();
@@ -19,30 +23,66 @@ const Profile: React.FC = () => {
 
   const [name, setName] = useState(user?.name ?? '');
   const [address, setAddress] = useState(user?.address ?? '');
-  const [landmark, setLandmark] = useState(user?.landmark ?? '');
   const [instructions, setInstructions] = useState(
     user?.deliveryInstructions ?? '',
   );
-  const [locationConfirmed, setLocationConfirmed] = useState(
-    user?.locationConfirmed ?? true,
-  );
+  const [lat, setLat] = useState<number | null>(user?.lat ?? null);
+  const [lng, setLng] = useState<number | null>(user?.lng ?? null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const handleSave = async () => {
-    if (!user) {
-      return;
-    }
-    setSaving(true);
-    const updated: User = {
-      ...user,
-      name,
-      address,
-      landmark,
-      deliveryInstructions: instructions,
-      locationConfirmed,
-    };
+  const loadProfile = useCallback(async () => {
+    setLoading(true);
+    setError(null);
     try {
-      await put(ENDPOINTS.PROFILE, updated);
+      const profile = await get<UserProfile>(ENDPOINTS.CUSTOMER_PROFILE);
+      dispatch(updateUser(profile));
+      setName(profile.name ?? '');
+      setAddress(profile.address ?? '');
+      setInstructions(profile.deliveryInstructions ?? '');
+      setLat(profile.lat);
+      setLng(profile.lng);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [dispatch]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadProfile();
+    }, [loadProfile]),
+  );
+
+  const handlePinLocation = () => {
+    Geolocation.getCurrentPosition(
+      pos => {
+        setLat(pos.coords.latitude);
+        setLng(pos.coords.longitude);
+        Toast('GPS coordinates captured');
+      },
+      err => {
+        Alert.alert('Location error', err.message || 'Unable to get GPS pin');
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 5000 },
+    );
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      const payload: UpdateProfileRequest = {
+        name: name.trim(),
+        address: address.trim(),
+        deliveryInstructions: instructions.trim() || null,
+        ...(lat !== null && lng !== null ? { lat, lng } : {}),
+      };
+      const updated = await patch<UserProfile>(
+        ENDPOINTS.CUSTOMER_PROFILE,
+        payload,
+      );
       dispatch(updateUser(updated));
       Toast('Profile updated');
     } catch (err) {
@@ -52,51 +92,65 @@ const Profile: React.FC = () => {
     }
   };
 
+  if (loading && !user) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <Header title="Profile & Address" showBack />
+        <Loader message="Loading profile..." />
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <Header title="Profile & Address" showBack />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <InputComponent label="Full Name" value={name} onChangeText={setName} />
-        <InputComponent
-          label="Delivery Address"
-          value={address}
-          onChangeText={setAddress}
-          multiline
-        />
-        <InputComponent
-          label="Landmark"
-          value={landmark}
-          onChangeText={setLandmark}
-        />
-        <InputComponent
-          label="Delivery Instructions"
-          placeholder="e.g. Ring bell once / Leave in bag"
-          value={instructions}
-          onChangeText={setInstructions}
-        />
-
-        <View style={styles.switchRow}>
-          <View style={styles.switchTextWrap}>
-            <Text style={styles.switchTitle}>Location Pin Confirmed</Text>
-            <Text style={styles.switchSub}>
-              Helps our morning rider find your doorstep before 7 AM
-            </Text>
-          </View>
-          <Switch
-            value={locationConfirmed}
-            onValueChange={setLocationConfirmed}
-            trackColor={{ true: LightTheme.primary }}
+      {error ? (
+        <ErrorState message={error} onRetry={loadProfile} />
+      ) : (
+        <ScrollView contentContainerStyle={styles.content}>
+          <InputComponent
+            label="Full Name"
+            value={name}
+            onChangeText={setName}
           />
-        </View>
+          <InputComponent
+            label="Delivery Address"
+            value={address}
+            onChangeText={setAddress}
+            multiline
+          />
+          <InputComponent
+            label="Delivery Instructions"
+            placeholder="e.g. Ring bell once / Leave in bag"
+            value={instructions}
+            onChangeText={setInstructions}
+          />
 
-        <CommonButton
-          title="Save Changes"
-          onPress={handleSave}
-          loading={saving}
-          style={styles.saveBtn}
-        />
-      </ScrollView>
+          <View style={styles.pinCard}>
+            <View style={styles.pinInfo}>
+              <Text style={styles.pinTitle}>Delivery Pin</Text>
+              <Text style={styles.pinSub}>
+                {lat !== null && lng !== null
+                  ? `${lat.toFixed(5)}, ${lng.toFixed(5)}`
+                  : 'No coordinates pinned yet'}
+              </Text>
+            </View>
+            <CommonButton
+              title="Use GPS"
+              variant="outline"
+              onPress={handlePinLocation}
+            />
+          </View>
+
+          <CommonButton
+            title="Save Changes"
+            onPress={handleSave}
+            loading={saving}
+            style={styles.saveBtn}
+          />
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 };
@@ -104,7 +158,7 @@ const Profile: React.FC = () => {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: LightTheme.background },
   content: { padding: HS(16), paddingBottom: VS(32) },
-  switchRow: {
+  pinCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -115,13 +169,13 @@ const styles = StyleSheet.create({
     borderColor: LightTheme.outlineVariant,
     marginTop: VS(6),
   },
-  switchTextWrap: { flex: 1, marginRight: HS(12) },
-  switchTitle: {
+  pinInfo: { flex: 1, marginRight: HS(12) },
+  pinTitle: {
     fontFamily: Fonts.semiBold,
     fontSize: MS(14),
     color: LightTheme.onSurface,
   },
-  switchSub: {
+  pinSub: {
     marginTop: VS(2),
     fontFamily: Fonts.regular,
     fontSize: MS(12),

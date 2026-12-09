@@ -11,6 +11,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useDispatch } from 'react-redux';
+import { Frequency, PlanDays } from '../../../ApiClient/ApiTypes';
 import CommonButton from '../../../Components/CommonButton/CommonButton';
 import ErrorState from '../../../Components/ErrorState/ErrorState';
 import Header from '../../../Components/Header/Header';
@@ -21,11 +22,10 @@ import {
   calculateLineTotalPaise,
   countDeliveries,
   formatRupeesFromPaise,
-  PlanFrequency,
 } from '../../Utils/Pricing';
-import { RootStackParamList, SubscriptionDuration } from '../../Utils/Types';
+import { RootStackParamList } from '../../Utils/Types';
 
-const FREQ_LABELS: Record<PlanFrequency, string> = {
+const FREQ_LABELS: Record<Frequency, string> = {
   daily: 'Daily',
   alternate: 'Alternate days',
   weekdays: 'Chosen weekdays',
@@ -41,7 +41,7 @@ const WEEKDAY_CHIPS = [
   { id: 7, label: 'S' },
 ];
 
-const formatPlanDaysLabel = (days: number): string => {
+const formatPlanDaysLabel = (days: PlanDays): string => {
   if (days === 7) {
     return '1 week';
   }
@@ -54,16 +54,6 @@ const formatPlanDaysLabel = (days: number): string => {
   return `${days} days`;
 };
 
-const toDurationLabel = (days: number): SubscriptionDuration => {
-  if (days === 7) {
-    return '1 week';
-  }
-  if (days === 14) {
-    return '2 weeks';
-  }
-  return '1 month';
-};
-
 const ProductDetails: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -71,39 +61,24 @@ const ProductDetails: React.FC = () => {
   const dispatch = useDispatch();
   const product = route.params?.product;
 
-  const allowOneTime = product?.allowOneTime !== false;
-  const allowSubscription =
-    product?.allowSubscription !== undefined
-      ? product.allowSubscription
-      : Boolean(product?.subscribable);
+  const allowOneTime = product?.allowOneTime ?? true;
+  const allowSubscription = product?.allowSubscription ?? false;
 
-  const availableFrequencies: PlanFrequency[] = useMemo(() => {
-    if (
-      product?.subscriptionFrequencies &&
-      product.subscriptionFrequencies.length > 0
-    ) {
-      return product.subscriptionFrequencies;
-    }
-    return allowSubscription ? ['daily', 'alternate'] : [];
-  }, [allowSubscription, product?.subscriptionFrequencies]);
+  const availableFrequencies: Frequency[] = useMemo(() => {
+    return product?.subscriptionFrequencies ?? [];
+  }, [product?.subscriptionFrequencies]);
 
-  const availablePlanDays: number[] = useMemo(() => {
-    if (
-      product?.subscriptionPlanDays &&
-      product.subscriptionPlanDays.length > 0
-    ) {
-      return product.subscriptionPlanDays;
-    }
-    return allowSubscription ? [7, 14, 28] : [];
-  }, [allowSubscription, product?.subscriptionPlanDays]);
+  const availablePlanDays: PlanDays[] = useMemo(() => {
+    return product?.subscriptionPlanDays ?? [];
+  }, [product?.subscriptionPlanDays]);
 
   const [orderType, setOrderType] = useState<'once' | 'subscribe'>(
     allowSubscription ? 'subscribe' : 'once',
   );
-  const [frequency, setFrequency] = useState<PlanFrequency>(
+  const [frequency, setFrequency] = useState<Frequency>(
     availableFrequencies[0] ?? 'daily',
   );
-  const [planDays, setPlanDays] = useState<number>(
+  const [planDays, setPlanDays] = useState<PlanDays>(
     availablePlanDays[availablePlanDays.length - 1] ?? 28,
   );
   const [weekdays, setWeekdays] = useState<number[]>([1, 3, 5]);
@@ -121,7 +96,7 @@ const ProductDetails: React.FC = () => {
     );
   }
 
-  const unitPricePaise = product.pricePaise ?? (product.price ?? 0) * 100;
+  const unitPricePaise = product.pricePaise;
   const deliveries =
     orderType === 'subscribe'
       ? countDeliveries(frequency, planDays, weekdays)
@@ -142,7 +117,11 @@ const ProductDetails: React.FC = () => {
   };
 
   const handleAddToCart = () => {
-    if (orderType === 'subscribe' && frequency === 'weekdays' && weekdays.length === 0) {
+    if (
+      orderType === 'subscribe' &&
+      frequency === 'weekdays' &&
+      weekdays.length === 0
+    ) {
       Toast('Choose at least one weekday');
       return;
     }
@@ -154,8 +133,6 @@ const ProductDetails: React.FC = () => {
         quantity,
         orderType,
         frequency: orderType === 'subscribe' ? frequency : undefined,
-        duration:
-          orderType === 'subscribe' ? toDurationLabel(planDays) : undefined,
         planDays: orderType === 'subscribe' ? planDays : undefined,
         weekdays:
           orderType === 'subscribe' && frequency === 'weekdays'
@@ -185,17 +162,15 @@ const ProductDetails: React.FC = () => {
         <Text style={styles.unit}>{product.unit}</Text>
 
         <View style={styles.priceRow}>
-          <Text style={styles.price}>{formatRupeesFromPaise(unitPricePaise)}</Text>
-          {product.mrp && product.mrp > product.price ? (
-            <Text style={styles.mrp}>₹{product.mrp}</Text>
-          ) : null}
+          <Text style={styles.price}>
+            {formatRupeesFromPaise(unitPricePaise)}
+          </Text>
         </View>
 
         {product.description ? (
           <Text style={styles.desc}>{product.description}</Text>
         ) : null}
 
-        {/* Buy once | Subscribe tabs (or One-time purchase only) */}
         <View style={styles.section}>
           {allowSubscription && allowOneTime ? (
             <View style={styles.toggleRow}>
@@ -322,7 +297,8 @@ const ProductDetails: React.FC = () => {
 
               <View style={styles.summaryBox}>
                 <Text style={styles.summaryLine}>
-                  {deliveries} deliveries × {formatRupeesFromPaise(unitPricePaise * quantity)} ={' '}
+                  {deliveries} deliveries ×{' '}
+                  {formatRupeesFromPaise(unitPricePaise * quantity)} ={' '}
                   {formatRupeesFromPaise(lineTotalPaise)}
                 </Text>
                 <Text style={styles.summaryNote}>
@@ -337,7 +313,6 @@ const ProductDetails: React.FC = () => {
           )}
         </View>
 
-        {/* Quantity */}
         <View style={styles.qtyRow}>
           <Text style={styles.sectionLabel}>Quantity</Text>
           <View style={styles.qtyControls}>
@@ -409,12 +384,6 @@ const styles = StyleSheet.create({
     fontSize: MS(22),
     fontWeight: '700',
     color: LightTheme.onSurface,
-  },
-  mrp: {
-    fontFamily: Fonts.regular,
-    fontSize: MS(15),
-    color: LightTheme.outline,
-    textDecorationLine: 'line-through',
   },
   desc: {
     marginTop: VS(10),

@@ -1,9 +1,10 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
+import { Product } from '../../ApiClient/ApiTypes';
 import { Fonts, LightTheme } from '../../Screens/Utils/ColorFonts';
 import { HS, MS, VS } from '../../Screens/Utils/Constants';
-import { Product } from '../../Screens/Utils/Types';
+import { formatRupeesFromPaise } from '../../Screens/Utils/Pricing';
 import StatusBadge from '../StatusBadge/StatusBadge';
 
 interface ProductCardProps {
@@ -26,10 +27,14 @@ const ProductCard: React.FC<ProductCardProps> = ({
       style={[styles.card, compact && styles.compactCard]}
     >
       <View style={styles.imageBox}>
-        <Icon name="cup-water" size={MS(32)} color={LightTheme.primaryContainer} />
-        {product.badge ? (
+        <Icon
+          name="cup-water"
+          size={MS(32)}
+          color={LightTheme.primaryContainer}
+        />
+        {product.isFeatured ? (
           <View style={styles.badgeWrap}>
-            <StatusBadge label={product.badge} variant="info" />
+            <StatusBadge label="Featured" variant="info" />
           </View>
         ) : null}
       </View>
@@ -40,12 +45,9 @@ const ProductCard: React.FC<ProductCardProps> = ({
       <Text style={styles.unit}>{product.unit}</Text>
 
       <View style={styles.footer}>
-        <View>
-          <Text style={styles.price}>₹{product.price}</Text>
-          {product.mrp && product.mrp > product.price ? (
-            <Text style={styles.mrp}>₹{product.mrp}</Text>
-          ) : null}
-        </View>
+        <Text style={styles.price}>
+          {formatRupeesFromPaise(product.pricePaise)}
+        </Text>
 
         {onQuickAdd ? (
           <TouchableOpacity
@@ -54,7 +56,7 @@ const ProductCard: React.FC<ProductCardProps> = ({
             activeOpacity={0.8}
           >
             <Text style={styles.addText}>
-              {product.subscribable ? 'Subscribe' : '+ Add'}
+              {product.allowSubscription ? 'Subscribe' : '+ Add'}
             </Text>
           </TouchableOpacity>
         ) : null}
@@ -115,12 +117,6 @@ const styles = StyleSheet.create({
     fontSize: MS(15),
     fontWeight: '700',
     color: LightTheme.onSurface,
-  },
-  mrp: {
-    fontFamily: Fonts.regular,
-    fontSize: MS(11),
-    color: LightTheme.outline,
-    textDecorationLine: 'line-through',
   },
   addButton: {
     backgroundColor: LightTheme.primarySoft,

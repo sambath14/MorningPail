@@ -1,17 +1,15 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-import { CartItem } from '../../Screens/Utils/Types';
 import { Storage } from '../Storage';
+import { CartItem } from '../../Screens/Utils/Types';
 
 interface CartState {
   items: CartItem[];
-  appliedCoupon: string | null;
-  discountAmount: number;
+  offerCode: string | null;
 }
 
 const initialState: CartState = {
   items: Storage.getCart(),
-  appliedCoupon: null,
-  discountAmount: 0,
+  offerCode: null,
 };
 
 const cartSlice = createSlice({
@@ -54,21 +52,12 @@ const cartSlice = createSlice({
       state.items = state.items.filter(i => i.id !== action.payload);
       Storage.setCart(state.items);
     },
-    applyCoupon: (
-      state,
-      action: PayloadAction<{ code: string; discountAmount: number }>,
-    ) => {
-      state.appliedCoupon = action.payload.code;
-      state.discountAmount = action.payload.discountAmount;
-    },
-    clearCoupon: state => {
-      state.appliedCoupon = null;
-      state.discountAmount = 0;
+    setOfferCode: (state, action: PayloadAction<string | null>) => {
+      state.offerCode = action.payload;
     },
     clearCart: state => {
       state.items = [];
-      state.appliedCoupon = null;
-      state.discountAmount = 0;
+      state.offerCode = null;
       Storage.setCart([]);
     },
   },
@@ -78,8 +67,7 @@ export const {
   addToCart,
   updateCartQuantity,
   removeFromCart,
-  applyCoupon,
-  clearCoupon,
+  setOfferCode,
   clearCart,
 } = cartSlice.actions;
 export default cartSlice.reducer;

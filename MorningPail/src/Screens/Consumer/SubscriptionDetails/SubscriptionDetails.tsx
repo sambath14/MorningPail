@@ -1,33 +1,32 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   Alert,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
-import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
+import {
+  RouteProp,
+  useFocusEffect,
+  useNavigation,
+  useRoute,
+} from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { del, extractErrorMessage, patch } from '../../../ApiClient/ApiClient';
+import { extractErrorMessage, get, post } from '../../../ApiClient/ApiClient';
+import { Subscription } from '../../../ApiClient/ApiTypes';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
 import CommonButton from '../../../Components/CommonButton/CommonButton';
+import ErrorState from '../../../Components/ErrorState/ErrorState';
 import Header from '../../../Components/Header/Header';
+import Loader from '../../../Components/Loader/Loader';
 import ConfirmModal from '../../../Components/Modals/ConfirmModal';
 import StatusBadge from '../../../Components/StatusBadge/StatusBadge';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
 import { HS, MS, Toast, VS } from '../../Utils/Constants';
+import { formatRupeesFromPaise } from '../../Utils/Pricing';
 import { RootStackParamList } from '../../Utils/Types';
-
-const SCHEDULE_14_DAYS = Array.from({ length: 14 }, (_, i) => {
-  const d = new Date(Date.now() + i * 86400000);
-  return {
-    date: d.toISOString().slice(0, 10),
-    label: d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric' }),
-    status: i === 2 ? 'Skipped' : 'Scheduled',
-  };
-});
 
 const SubscriptionDetails: React.FC = () => {
   const navigation =
@@ -36,118 +35,142 @@ const SubscriptionDetails: React.FC = () => {
     useRoute<RouteProp<RootStackParamList, 'SubscriptionDetails'>>();
   const subscriptionId = route.params?.subscriptionId ?? '';
 
-  const [quantity, setQuantity] = useState(2);
-  const [status, setStatus] = useState<'active' | 'paused' | 'cancelled'>(
-    'active',
-  );
+  const [subscription, setSubscription] = useState<Subscription | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [cancelModal, setCancelModal] = useState(false);
 
-  const handleQtyChange = async (nextQty: number) => {
-    const safeQty = Math.max(1, nextQty);
-    const prevQty = quantity;
-    setQuantity(safeQty);
-    try {
-      await patch(`${ENDPOINTS.SUBSCRIPTIONS}/${subscriptionId}`, {
-        quantity: safeQty,
-      });
-      Toast(`Quantity updated to ${safeQty}`);
-    } catch (err) {
-      setQuantity(prevQty);
-      Alert.alert('Update failed', extractErrorMessage(err));
+  const loadSubscription = useCallback(async () => {
+    if (!subscriptionId) {
+      setError('Missing subscription ID');
+      setLoading(false);
+      return;
     }
-  };
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await get<Subscription>(
+        ENDPOINTS.CUSTOMER_SUBSCRIPTION_BY_ID(subscriptionId),
+      );
+      setSubscription(data);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [subscriptionId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadSubscription();
+    }, [loadSubscription]),
+  );
 
   const handleCancelSubscription = async () => {
     setCancelModal(false);
     try {
-      await del(`${ENDPOINTS.SUBSCRIPTIONS}/${subscriptionId}`);
-      setStatus('cancelled');
+      await post(ENDPOINTS.CUSTOMER_SUBSCRIPTION_CANCEL(subscriptionId));
       Toast('Subscription cancelled');
+      await loadSubscription();
     } catch (err) {
       Alert.alert('Cancel failed', extractErrorMessage(err));
     }
   };
 
+  if (loading && subscription === null) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <Header title="Subscription Details" showBack />
+        <Loader message="Loading subscription..." />
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <Header title="Subscription Details" showBack />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.card}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.title}>A2 Desi Cow Milk (500 ml)</Text>
-            <StatusBadge
-              label={status.toUpperCase()}
-              variant={status === 'active' ? 'success' : 'error'}
+      {error || !subscription ? (
+        <ErrorState
+          message={error ?? 'Subscription not found'}
+          onRetry={loadSubscription}
+        />
+      ) : (
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.card}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.title}>
+                {subscription.productName} ({subscription.productUnit})
+              </Text>
+              <StatusBadge
+                label={subscription.status.toUpperCase()}
+                variant={
+                  subscription.status === 'active' ? 'success' : 'warning'
+                }
+              />
+            </View>
+            <Text style={styles.meta}>
+              {subscription.frequency} •{' '}
+              {formatRupeesFromPaise(subscription.pricePerDeliveryPaise)} /
+              delivery • {subscription.planDays}d plan
+            </Text>
+            <Text style={styles.meta}>
+              Quantity: {subscription.quantity} • Total:{' '}
+              {formatRupeesFromPaise(subscription.totalAmountPaise)}
+            </Text>
+
+            <CommonButton
+              title="Skip or Pause Dates"
+              variant="outline"
+              onPress={() =>
+                navigation.navigate('SkipPause', { subscriptionId })
+              }
+              style={styles.actionBtn}
             />
           </View>
-          <Text style={styles.meta}>Daily • ₹42 / unit • 1 month plan</Text>
 
-          <View style={styles.qtyRow}>
-            <Text style={styles.label}>Daily Quantity</Text>
-            <View style={styles.qtyControls}>
-              <TouchableOpacity
-                style={styles.qtyBtn}
-                onPress={() => handleQtyChange(quantity - 1)}
-              >
-                <Text style={styles.qtyBtnText}>−</Text>
-              </TouchableOpacity>
-              <Text style={styles.qtyVal}>{quantity}</Text>
-              <TouchableOpacity
-                style={styles.qtyBtn}
-                onPress={() => handleQtyChange(quantity + 1)}
-              >
-                <Text style={styles.qtyBtnText}>+</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
+          {Array.isArray(subscription.nextDays) &&
+          subscription.nextDays.length > 0 ? (
+            <>
+              <Text style={styles.sectionTitle}>14-Day Schedule</Text>
+              <View style={styles.scheduleGrid}>
+                {subscription.nextDays.map(day => (
+                  <View key={day.date} style={styles.dayChip}>
+                    <Text style={styles.dayLabel}>{day.date.slice(5)}</Text>
+                    <Text
+                      style={[
+                        styles.dayStatus,
+                        {
+                          color:
+                            day.status === 'skipped' || day.status === 'paused'
+                              ? LightTheme.warning
+                              : LightTheme.success,
+                        },
+                      ]}
+                    >
+                      {day.status}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </>
+          ) : null}
 
-          <CommonButton
-            title="Skip or Pause Dates"
-            variant="outline"
-            onPress={() =>
-              navigation.navigate('SkipPause', { subscriptionId })
-            }
-            style={styles.actionBtn}
-          />
-        </View>
-
-        <Text style={styles.sectionTitle}>14-Day Schedule</Text>
-        <View style={styles.scheduleGrid}>
-          {SCHEDULE_14_DAYS.map(day => (
-            <View key={day.date} style={styles.dayChip}>
-              <Text style={styles.dayLabel}>{day.label}</Text>
-              <Text
-                style={[
-                  styles.dayStatus,
-                  {
-                    color:
-                      day.status === 'Skipped'
-                        ? LightTheme.warning
-                        : LightTheme.success,
-                  },
-                ]}
-              >
-                {day.status}
-              </Text>
-            </View>
-          ))}
-        </View>
-
-        {status !== 'cancelled' ? (
-          <CommonButton
-            title="Cancel Subscription"
-            variant="danger"
-            onPress={() => setCancelModal(true)}
-            style={styles.cancelBtn}
-          />
-        ) : null}
-      </ScrollView>
+          {subscription.status !== 'cancelled' ? (
+            <CommonButton
+              title="Cancel Subscription"
+              variant="danger"
+              onPress={() => setCancelModal(true)}
+              style={styles.cancelBtn}
+            />
+          ) : null}
+        </ScrollView>
+      )}
 
       <ConfirmModal
         visible={cancelModal}
         title="Cancel Subscription?"
-        message="Future deliveries for this plan will stop immediately."
+        message="Future deliveries for this plan will stop according to the cutoff."
         confirmLabel="Yes, Cancel"
         danger
         onConfirm={handleCancelSubscription}
@@ -186,40 +209,6 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
     fontSize: MS(13),
     color: LightTheme.onSurfaceVariant,
-  },
-  qtyRow: {
-    marginTop: VS(16),
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  label: {
-    fontFamily: Fonts.semiBold,
-    fontSize: MS(14),
-    color: LightTheme.onSurface,
-  },
-  qtyControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: HS(12),
-  },
-  qtyBtn: {
-    width: MS(32),
-    height: MS(32),
-    borderRadius: MS(8),
-    backgroundColor: LightTheme.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  qtyBtnText: {
-    fontSize: MS(18),
-    fontWeight: '700',
-    color: LightTheme.primary,
-  },
-  qtyVal: {
-    fontFamily: Fonts.bold,
-    fontSize: MS(16),
-    color: LightTheme.onSurface,
   },
   actionBtn: {
     marginTop: VS(16),

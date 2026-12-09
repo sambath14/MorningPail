@@ -26,7 +26,7 @@ const RoleSelect: React.FC = () => {
         <TouchableOpacity
           activeOpacity={0.85}
           style={styles.card}
-          onPress={() => navigation.navigate('Login', { role: 'consumer' })}
+          onPress={() => navigation.navigate('Login', { role: 'customer' })}
         >
           <View style={styles.iconCircle}>
             <Icon

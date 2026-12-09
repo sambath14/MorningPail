@@ -15,7 +15,17 @@ import NetInfo from '@react-native-community/netinfo';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import RazorpayCheckout from 'react-native-razorpay';
 import { useDispatch, useSelector } from 'react-redux';
-import { get, post } from '../../../ApiClient/ApiClient';
+import { extractErrorMessage, get, post } from '../../../ApiClient/ApiClient';
+import {
+  CartLineInput,
+  CartPreviewRequest,
+  CartPreviewResponse,
+  CheckoutCreateOrderRequest,
+  CheckoutCreateOrderResponse,
+  CheckoutStatusResponse,
+  CheckoutVerifyRequest,
+  CheckoutVerifyResponse,
+} from '../../../ApiClient/ApiTypes';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
 import CommonButton from '../../../Components/CommonButton/CommonButton';
 import EmptyState from '../../../Components/EmptyState/EmptyState';
@@ -36,46 +46,14 @@ import {
   calculateLineTotalPaise,
   countDeliveries,
   formatRupeesFromPaise,
-  PlanFrequency,
 } from '../../Utils/Pricing';
-import {
-  CartItem,
-  CartPreviewResponse,
-  RootStackParamList,
-} from '../../Utils/Types';
-
-const toApiFrequency = (freq?: string): PlanFrequency => {
-  const lower = (freq ?? 'daily').toLowerCase();
-  if (lower.startsWith('alt')) {
-    return 'alternate';
-  }
-  if (lower.startsWith('week')) {
-    return 'weekdays';
-  }
-  return 'daily';
-};
-
-const toPlanDays = (item: CartItem): number => {
-  if (item.planDays && item.planDays > 0) {
-    return item.planDays;
-  }
-  if (item.duration === '1 week') {
-    return 7;
-  }
-  if (item.duration === '2 weeks') {
-    return 14;
-  }
-  if (item.duration === '3 months') {
-    return 90;
-  }
-  return 28;
-};
+import { CartItem, RootStackParamList } from '../../Utils/Types';
 
 const Cart: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const dispatch = useDispatch();
-  const { items } = useSelector((state: RootState) => state.cart);
+  const { items, offerCode } = useSelector((state: RootState) => state.cart);
   const user = useSelector((state: RootState) => state.auth.user);
 
   const [isOnline, setIsOnline] = useState(true);
@@ -111,22 +89,23 @@ const Cart: React.FC = () => {
   }, []);
 
   const buildLinesPayload = useCallback(
-    () =>
+    (): CartLineInput[] =>
       items.map(item => {
         if (item.orderType === 'subscribe') {
-          const frequency = toApiFrequency(item.frequency);
-          const planDays = toPlanDays(item);
+          const frequency = item.frequency ?? 'daily';
+          const planDays = item.planDays ?? 28;
           return {
-            type: 'subscription' as const,
+            type: 'subscription',
             productId: item.product.id,
             qty: item.quantity,
             frequency,
-            weekdays: frequency === 'weekdays' ? item.weekdays ?? [1, 3, 5] : null,
+            weekdays:
+              frequency === 'weekdays' ? item.weekdays ?? [1, 3, 5] : undefined,
             planDays,
           };
         }
         return {
-          type: 'one_time' as const,
+          type: 'one_time',
           productId: item.product.id,
           qty: item.quantity,
         };
@@ -134,17 +113,17 @@ const Cart: React.FC = () => {
     [items],
   );
 
-  // Instant local pricing
-  const localTotals = useMemo(() => {
+  // Instant local estimate
+  const localTotals = useMemo<CartPreviewResponse>(() => {
     let subscriptionTotalPaise = 0;
     let oneTimeTotalPaise = 0;
 
     items.forEach(item => {
-      const unitPaise = item.product.pricePaise ?? item.product.price * 100;
+      const unitPaise = item.product.pricePaise;
       if (item.orderType === 'subscribe') {
         const deliveries = countDeliveries(
-          toApiFrequency(item.frequency),
-          toPlanDays(item),
+          item.frequency ?? 'daily',
+          item.planDays ?? 28,
           item.weekdays,
         );
         subscriptionTotalPaise += calculateLineTotalPaise(
@@ -159,10 +138,10 @@ const Cart: React.FC = () => {
 
     const payablePaise = subscriptionTotalPaise + oneTimeTotalPaise;
     return {
+      lines: [],
       subscriptionTotalPaise,
-      oneTimeTotalPaise,
-      discountPaise: 0,
       bonusPaise: 0,
+      oneTimeTotalPaise,
       payablePaise,
       walletCreditPaise: subscriptionTotalPaise,
       nudges: [],
@@ -177,22 +156,21 @@ const Cart: React.FC = () => {
     setPreviewLoading(true);
     setPreviewError(null);
     try {
-      const res = await post<{
-        data?: CartPreviewResponse;
-      } & Partial<CartPreviewResponse>>(ENDPOINTS.CART_PREVIEW, {
+      const payload: CartPreviewRequest = {
         lines: buildLinesPayload(),
-      });
-      const preview = res?.data ?? (res as CartPreviewResponse);
-      if (preview && typeof preview.payablePaise === 'number') {
-        setServerPreview(preview);
-      }
-    } catch {
-      // Keep local totals if server preview is unavailable
-      setPreviewError(null);
+        ...(offerCode ? { offerCode } : {}),
+      };
+      const preview = await post<CartPreviewResponse>(
+        ENDPOINTS.CART_PREVIEW,
+        payload,
+      );
+      setServerPreview(preview);
+    } catch (err) {
+      setPreviewError(extractErrorMessage(err));
     } finally {
       setPreviewLoading(false);
     }
-  }, [buildLinesPayload, isOnline, items.length]);
+  }, [buildLinesPayload, isOnline, items.length, offerCode]);
 
   useEffect(() => {
     if (debounceRef.current) {
@@ -214,14 +192,10 @@ const Cart: React.FC = () => {
       return;
     }
     try {
-      const res = await get<{
-        data?: { status: 'pending' | 'paid' | 'failed'; walletCreditPaise?: number };
-        status?: 'pending' | 'paid' | 'failed';
-        walletCreditPaise?: number;
-      }>(ENDPOINTS.CHECKOUT_STATUS(pending.paymentId));
-
-      const status = res?.data?.status ?? res?.status;
-      if (status === 'paid') {
+      const res = await get<CheckoutStatusResponse>(
+        ENDPOINTS.CHECKOUT_STATUS(pending.paymentId),
+      );
+      if (res?.status === 'paid') {
         Storage.clearPendingCheckout();
         dispatch(clearCart());
         setResultSheet({
@@ -231,7 +205,7 @@ const Cart: React.FC = () => {
           message: 'Your payment was confirmed.',
           paymentId: pending.orderId,
         });
-      } else if (status === 'failed') {
+      } else if (res?.status === 'failed') {
         Storage.clearPendingCheckout();
         setResultSheet({
           visible: true,
@@ -279,40 +253,28 @@ const Cart: React.FC = () => {
 
     setPaying(true);
     try {
-      const res = await post<{
-        data?: {
-          paymentId: number | string;
-          orderId: string;
-          amountPaise: number;
-          currency: string;
-          keyId: string;
-        };
-        paymentId?: number | string;
-        orderId?: string;
-        amountPaise?: number;
-        keyId?: string;
-      }>(ENDPOINTS.CART_CHECKOUT, {
+      const createPayload: CheckoutCreateOrderRequest = {
         lines: buildLinesPayload(),
         expectedPayablePaise: activeTotals.payablePaise,
-      });
-
-      const order = res?.data ?? res;
-      if (!order?.orderId || !order?.keyId) {
-        throw new Error('Invalid order response from server');
-      }
+        ...(offerCode ? { offerCode } : {}),
+      };
+      const order = await post<CheckoutCreateOrderResponse>(
+        ENDPOINTS.CHECKOUT_CREATE_ORDER,
+        createPayload,
+      );
 
       Storage.setPendingCheckout({
-        paymentId: order.paymentId ?? order.orderId,
+        paymentId: order.paymentId,
         orderId: order.orderId,
-        amountPaise: order.amountPaise ?? activeTotals.payablePaise,
+        amountPaise: order.amountPaise,
         createdAt: new Date().toISOString(),
       });
 
       const paymentData = await RazorpayCheckout.open({
         description: 'MorningPail Order',
-        currency: 'INR',
+        currency: order.currency,
         key: order.keyId,
-        amount: order.amountPaise ?? activeTotals.payablePaise,
+        amount: order.amountPaise,
         name: 'MorningPail',
         order_id: order.orderId,
         prefill: {
@@ -323,32 +285,28 @@ const Cart: React.FC = () => {
       });
 
       setVerifyingOverlay(true);
-      const verifyRes = await post<{
-        data?: { status: string; walletCreditPaise?: number };
-        status?: string;
-        walletCreditPaise?: number;
-      }>(ENDPOINTS.PAYMENT_VERIFY, {
-        paymentId: order.paymentId,
+      const verifyPayload: CheckoutVerifyRequest = {
         razorpayOrderId: paymentData.razorpay_order_id,
         razorpayPaymentId: paymentData.razorpay_payment_id,
         razorpaySignature: paymentData.razorpay_signature,
-      });
+      };
+      const verifyRes = await post<CheckoutVerifyResponse>(
+        ENDPOINTS.CHECKOUT_VERIFY,
+        verifyPayload,
+      );
 
       Storage.clearPendingCheckout();
       dispatch(clearCart());
-
-      const creditedPaise =
-        verifyRes?.data?.walletCreditPaise ??
-        verifyRes?.walletCreditPaise ??
-        activeTotals.walletCreditPaise;
 
       setResultSheet({
         visible: true,
         success: true,
         title: 'Payment Successful',
         message:
-          creditedPaise > 0
-            ? `Wallet credited ${formatRupeesFromPaise(creditedPaise)}`
+          verifyRes.walletCreditPaise > 0
+            ? `Wallet credited ${formatRupeesFromPaise(
+                verifyRes.walletCreditPaise,
+              )}`
             : 'Your one-time order is confirmed.',
         paymentId: paymentData.razorpay_payment_id,
       });
@@ -362,15 +320,13 @@ const Cart: React.FC = () => {
             code?: string;
             message?: string;
             data?: { preview?: CartPreviewResponse };
-            preview?: CartPreviewResponse;
           };
         };
       };
 
       const httpStatus = errObj?.response?.status;
       if (httpStatus === 409) {
-        const updatedPreview =
-          errObj.response?.data?.data?.preview ?? errObj.response?.data?.preview;
+        const updatedPreview = errObj.response?.data?.data?.preview;
         if (updatedPreview) {
           setServerPreview(updatedPreview);
         } else {
@@ -386,7 +342,6 @@ const Cart: React.FC = () => {
         return;
       }
 
-      // User cancelled Razorpay checkout: do not show failure sheet
       const isUserCancel =
         errObj?.code === 0 ||
         (typeof errObj?.description === 'string' &&
@@ -400,10 +355,7 @@ const Cart: React.FC = () => {
         visible: true,
         success: false,
         title: 'Payment Failed',
-        message:
-          errObj?.response?.data?.message ??
-          errObj?.description ??
-          'Payment could not be completed. Please retry.',
+        message: extractErrorMessage(err),
       });
     } finally {
       setVerifyingOverlay(false);
@@ -412,9 +364,9 @@ const Cart: React.FC = () => {
   };
 
   const renderCartItem = (item: CartItem) => {
-    const unitPaise = item.product.pricePaise ?? item.product.price * 100;
-    const freq = toApiFrequency(item.frequency);
-    const planDays = toPlanDays(item);
+    const unitPaise = item.product.pricePaise;
+    const freq = item.frequency ?? 'daily';
+    const planDays = item.planDays ?? 28;
     const deliveries =
       item.orderType === 'subscribe'
         ? countDeliveries(freq, planDays, item.weekdays)
@@ -475,7 +427,9 @@ const Cart: React.FC = () => {
               <Text style={styles.qtyBtnText}>+</Text>
             </TouchableOpacity>
           </View>
-          <Text style={styles.lineTotal}>{formatRupeesFromPaise(linePaise)}</Text>
+          <Text style={styles.lineTotal}>
+            {formatRupeesFromPaise(linePaise)}
+          </Text>
         </View>
       </View>
     );
@@ -487,7 +441,11 @@ const Cart: React.FC = () => {
 
       {!isOnline ? (
         <View style={styles.offlineBanner}>
-          <Icon name="wifi-off" size={MS(16)} color={LightTheme.onWarningContainer} />
+          <Icon
+            name="wifi-off"
+            size={MS(16)}
+            color={LightTheme.onWarningContainer}
+          />
           <Text style={styles.offlineText}>
             You are offline. Showing local estimates.
           </Text>
@@ -507,7 +465,6 @@ const Cart: React.FC = () => {
       ) : (
         <>
           <ScrollView contentContainerStyle={styles.content}>
-            {/* Address Strip */}
             <TouchableOpacity
               style={[
                 styles.addressStrip,
@@ -530,7 +487,9 @@ const Cart: React.FC = () => {
                 <Text
                   style={[
                     styles.addressText,
-                    !hasConfirmedLocation && { color: LightTheme.onErrorContainer },
+                    !hasConfirmedLocation && {
+                      color: LightTheme.onErrorContainer,
+                    },
                   ]}
                   numberOfLines={1}
                 >
@@ -544,7 +503,6 @@ const Cart: React.FC = () => {
               </Text>
             </TouchableOpacity>
 
-            {/* Subscriptions Section */}
             {subscriptionItems.length > 0 ? (
               <View style={styles.sectionBlock}>
                 <Text style={styles.sectionTitle}>Subscriptions</Text>
@@ -552,7 +510,6 @@ const Cart: React.FC = () => {
               </View>
             ) : null}
 
-            {/* One-time Items Section */}
             {oneTimeItems.length > 0 ? (
               <View style={styles.sectionBlock}>
                 <Text style={styles.sectionTitle}>One-time items</Text>
@@ -560,7 +517,6 @@ const Cart: React.FC = () => {
               </View>
             ) : null}
 
-            {/* Server Offer Nudge */}
             {activeTotals.nudges.length > 0 ? (
               <View style={styles.nudgeCard}>
                 <Icon
@@ -574,7 +530,6 @@ const Cart: React.FC = () => {
               </View>
             ) : null}
 
-            {/* Bill Details */}
             <View style={styles.billCard}>
               <View style={styles.billHeaderRow}>
                 <Text style={styles.billHeader}>Bill details</Text>
@@ -614,15 +569,6 @@ const Cart: React.FC = () => {
                 </View>
               ) : null}
 
-              {activeTotals.discountPaise > 0 ? (
-                <View style={styles.billRow}>
-                  <Text style={styles.billLabel}>Discount</Text>
-                  <Text style={[styles.billVal, { color: LightTheme.success }]}>
-                    −{formatRupeesFromPaise(activeTotals.discountPaise)}
-                  </Text>
-                </View>
-              ) : null}
-
               <View style={[styles.billRow, styles.billTotalRow]}>
                 <Text style={styles.billTotalLabel}>To pay</Text>
                 <Text style={styles.billTotalVal}>
@@ -656,7 +602,6 @@ const Cart: React.FC = () => {
         </>
       )}
 
-      {/* 409 Price Changed Confirmation */}
       <ConfirmModal
         visible={priceChangedModal}
         title="Prices Updated"
@@ -671,7 +616,6 @@ const Cart: React.FC = () => {
         onCancel={() => setPriceChangedModal(false)}
       />
 
-      {/* Payment Success / Failure Sheet */}
       <BottomSheet
         visible={resultSheet.visible}
         title={resultSheet.title}

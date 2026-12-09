@@ -1,52 +1,93 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
-import { useSelector } from 'react-redux';
+import { extractErrorMessage, get } from '../../../ApiClient/ApiClient';
+import { StreakResponse } from '../../../ApiClient/ApiTypes';
+import { ENDPOINTS } from '../../../ApiClient/Constants';
+import EmptyState from '../../../Components/EmptyState/EmptyState';
+import ErrorState from '../../../Components/ErrorState/ErrorState';
 import Header from '../../../Components/Header/Header';
+import Loader from '../../../Components/Loader/Loader';
 import StatusBadge from '../../../Components/StatusBadge/StatusBadge';
-import { RootState } from '../../../Hooks/Redux/Store';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
 import { HS, MS, VS } from '../../Utils/Constants';
-
-const MILESTONES = [
-  { days: 7, reward: '₹25 Wallet Cashback', unlocked: true },
-  { days: 14, reward: '₹50 Wallet Cashback', unlocked: false },
-  { days: 30, reward: 'Free 500 ml Bilona Ghee', unlocked: false },
-];
+import { formatRupeesFromPaise } from '../../Utils/Pricing';
 
 const Rewards: React.FC = () => {
-  const streakDays = useSelector(
-    (state: RootState) => state.auth.user?.streakDays ?? 12,
-  );
+  const [streak, setStreak] = useState<StreakResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadStreak = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await get<StreakResponse>(ENDPOINTS.STREAK);
+      setStreak(data);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadStreak();
+  }, [loadStreak]);
+
+  if (loading && streak === null) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <Header title="Rewards & Streak" showBack />
+        <Loader message="Loading streak..." />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <Header title="Rewards & Streak" showBack />
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.heroCard}>
-          <Icon name="fire" size={MS(42)} color="#F59E0B" />
-          <Text style={styles.streakCount}>{streakDays} Days</Text>
-          <Text style={styles.streakSub}>
-            Consecutive morning dairy deliveries
-          </Text>
-        </View>
-
-        <Text style={styles.sectionTitle}>Milestones</Text>
-        {MILESTONES.map(m => (
-          <View key={m.days} style={styles.milestoneCard}>
-            <View>
-              <Text style={styles.mTitle}>{m.days}-Day Streak</Text>
-              <Text style={styles.mReward}>{m.reward}</Text>
-            </View>
-            <StatusBadge
-              label={m.unlocked ? 'Unlocked' : 'In Progress'}
-              variant={m.unlocked ? 'success' : 'neutral'}
-            />
+      {error || !streak ? (
+        <ErrorState
+          message={error ?? 'Unable to load rewards'}
+          onRetry={loadStreak}
+        />
+      ) : (
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.heroCard}>
+            <Icon name="fire" size={MS(42)} color="#F59E0B" />
+            <Text style={styles.streakCount}>{streak.current} Days</Text>
+            <Text style={styles.streakSub}>
+              Longest streak: {streak.longest} days
+            </Text>
           </View>
-        ))}
-      </ScrollView>
+
+          <Text style={styles.sectionTitle}>Milestones</Text>
+          {streak.milestones.length === 0 ? (
+            <EmptyState title="No milestones configured" />
+          ) : (
+            streak.milestones.map(m => {
+              const unlocked = streak.current >= m.days;
+              return (
+                <View key={m.days} style={styles.milestoneCard}>
+                  <View>
+                    <Text style={styles.mTitle}>{m.title}</Text>
+                    <Text style={styles.mReward}>
+                      {formatRupeesFromPaise(m.bonusPaise)} bonus
+                    </Text>
+                  </View>
+                  <StatusBadge
+                    label={unlocked ? 'Unlocked' : 'In Progress'}
+                    variant={unlocked ? 'success' : 'neutral'}
+                  />
+                </View>
+              );
+            })
+          )}
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 };

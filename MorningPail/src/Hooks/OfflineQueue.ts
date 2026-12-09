@@ -1,21 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
+import { RiderActionResult } from '../ApiClient/ApiTypes';
 import { Storage } from './Storage';
 import { OfflineQueueAction } from '../Screens/Utils/Types';
-
-export interface QueuedRiderAction extends OfflineQueueAction {
-  deviceTime: string;
-  serverTimeOffset: number;
-  gpsTime?: string;
-}
-
-export type ServerSyncStatus = 'accepted' | 'duplicate' | 'rejected';
-
-export interface SyncActionResult {
-  status: ServerSyncStatus;
-  reason?: string;
-}
 
 export const generateClientActionId = (): string => {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, char => {
@@ -27,17 +15,17 @@ export const generateClientActionId = (): string => {
 
 export const enqueueOfflineAction = (
   action: Omit<
-    QueuedRiderAction,
-    'clientActionId' | 'createdAt' | 'synced' | 'attempts' | 'deviceTime' | 'serverTimeOffset'
+    OfflineQueueAction,
+    'clientActionId' | 'createdAt' | 'synced' | 'attempts' | 'deviceTime' | 'offsetMs'
   >,
-): QueuedRiderAction => {
-  const queue = Storage.getOfflineQueue() as QueuedRiderAction[];
+): OfflineQueueAction => {
+  const queue = Storage.getOfflineQueue();
   const nowIso = new Date().toISOString();
-  const entry: QueuedRiderAction = {
+  const entry: OfflineQueueAction = {
     ...action,
     clientActionId: generateClientActionId(),
     deviceTime: nowIso,
-    serverTimeOffset: Storage.getServerTimeOffset(),
+    offsetMs: Storage.getServerTimeOffset(),
     createdAt: nowIso,
     synced: false,
     attempts: 0,
@@ -46,19 +34,19 @@ export const enqueueOfflineAction = (
   return entry;
 };
 
-export const getPendingOfflineActions = (): QueuedRiderAction[] =>
-  (Storage.getOfflineQueue() as QueuedRiderAction[]).filter(item => !item.synced);
+export const getPendingOfflineActions = (): OfflineQueueAction[] =>
+  Storage.getOfflineQueue().filter(item => !item.synced);
 
 export const syncOfflineQueue = async (
-  submitFn: (action: QueuedRiderAction) => Promise<SyncActionResult>,
+  submitFn: (action: OfflineQueueAction) => Promise<RiderActionResult>,
   onProgress?: (current: number, total: number) => void,
-  onRejected?: (action: QueuedRiderAction, reason: string) => void,
+  onRejected?: (action: OfflineQueueAction, reason: string) => void,
 ): Promise<{
   syncedCount: number;
   failedCount: number;
   rejectedReasons: string[];
 }> => {
-  const queue = Storage.getOfflineQueue() as QueuedRiderAction[];
+  const queue = Storage.getOfflineQueue();
   const pending = queue.filter(item => !item.synced);
   if (pending.length === 0) {
     return { syncedCount: 0, failedCount: 0, rejectedReasons: [] };
@@ -80,16 +68,16 @@ export const syncOfflineQueue = async (
     }
 
     try {
-      const result = await submitFn(item);
+      const res = await submitFn(item);
       if (
-        result.status === 'accepted' ||
-        result.status === 'duplicate' ||
-        result.status === 'rejected'
+        res.result === 'accepted' ||
+        res.result === 'duplicate' ||
+        res.result === 'rejected'
       ) {
         removeIds.add(item.clientActionId);
         syncedCount += 1;
-        if (result.status === 'rejected') {
-          const reason = result.reason || 'Action rejected by server';
+        if (res.result === 'rejected') {
+          const reason = res.reason ?? 'Action rejected by server';
           rejectedReasons.push(reason);
           onRejected?.(item, reason);
         }
@@ -111,8 +99,9 @@ export const syncOfflineQueue = async (
 };
 
 export const useOfflineSync = (
-  submitFn: (action: QueuedRiderAction) => Promise<SyncActionResult>,
-  onRejected?: (action: QueuedRiderAction, reason: string) => void,
+  submitFn: (action: OfflineQueueAction) => Promise<RiderActionResult>,
+  onRejected?: (action: OfflineQueueAction, reason: string) => void,
+  onSynced?: () => void,
 ) => {
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [pendingCount, setPendingCount] = useState<number>(
@@ -142,7 +131,7 @@ export const useOfflineSync = (
     setUploadingTotal(pending.length);
 
     try {
-      await syncOfflineQueue(
+      const result = await syncOfflineQueue(
         submitFn,
         (current, total) => {
           setUploadingIndex(current);
@@ -153,6 +142,9 @@ export const useOfflineSync = (
           onRejected?.(action, reason);
         },
       );
+      if (result.syncedCount > 0) {
+        onSynced?.();
+      }
     } finally {
       syncingRef.current = false;
       setIsSyncing(false);
@@ -160,7 +152,7 @@ export const useOfflineSync = (
       setUploadingTotal(0);
       setPendingCount(getPendingOfflineActions().length);
     }
-  }, [onRejected, submitFn]);
+  }, [onRejected, onSynced, submitFn]);
 
   useEffect(() => {
     const unsubscribeNet = NetInfo.addEventListener(state => {

@@ -4,34 +4,44 @@ const DEV_HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
 
 const HOSTED_URL = 'https://morningpail.onrender.com/api';
 const LOCAL_URL = `http://${DEV_HOST}:8000/api`;
-const USE_HOSTED = false; // set true to test against hosted Render backend in dev
+const USE_HOSTED = true; // set false only when testing against a local server
 
 export const BASE_URL = __DEV__ && !USE_HOSTED ? LOCAL_URL : HOSTED_URL;
 
 export const ENDPOINTS = {
+  TIME: '/time',
   AUTH_LOGIN: '/auth/login',
-  AUTH_VERIFY_OTP: '/auth/verify-otp',
-  PROFILE: '/auth/me',
+  CUSTOMER_PROFILE: '/customer/profile',
+  CUSTOMER_LOCATION: '/customer/location',
   PRODUCTS: '/products',
-  HOME: '/home',
+  OFFERS: '/offers',
+  SETTINGS: '/settings',
+  STREAK: '/streak',
   CART_PREVIEW: '/cart/preview',
-  CART_CHECKOUT: '/checkout/create-order',
-  PAYMENT_VERIFY: '/checkout/verify',
-  CHECKOUT_STATUS: (paymentId: string | number) =>
-    `/checkout/status/${paymentId}`,
-  SUBSCRIPTIONS: '/subscriptions',
-  SUBSCRIPTION_SKIP: (id: string) => `/subscriptions/${id}/skip`,
-  SUBSCRIPTION_PAUSE: (id: string) => `/subscriptions/${id}/pause`,
-  SUBSCRIPTION_CANCEL: (id: string) => `/subscriptions/${id}/cancel`,
-  ORDERS: '/orders',
-  ORDER_CANCEL: (id: string) => `/orders/${id}/cancel`,
-  WALLET: '/wallet',
-  WALLET_LEDGER: '/wallet/ledger',
-  WALLET_RECHARGE: '/wallet/recharge',
-  NOTIFICATIONS: '/notifications',
-  REWARDS: '/rewards',
+  CHECKOUT_CREATE_ORDER: '/checkout/create-order',
+  CHECKOUT_VERIFY: '/checkout/verify',
+  CHECKOUT_STATUS: (paymentId: string) => `/checkout/status/${paymentId}`,
+  CUSTOMER_WALLET: '/customer/wallet',
+  CUSTOMER_WALLET_LEDGER: '/customer/wallet/ledger',
+  CUSTOMER_SUBSCRIPTIONS: '/customer/subscriptions',
+  CUSTOMER_SUBSCRIPTION_BY_ID: (id: string) => `/customer/subscriptions/${id}`,
+  CUSTOMER_SUBSCRIPTION_SKIP: (id: string) => `/customer/subscriptions/${id}/skip`,
+  CUSTOMER_SUBSCRIPTION_PAUSE: (id: string) =>
+    `/customer/subscriptions/${id}/pause`,
+  CUSTOMER_SUBSCRIPTION_CANCEL: (id: string) =>
+    `/customer/subscriptions/${id}/cancel`,
+  CUSTOMER_CALENDAR: (month: string) => `/customer/calendar?month=${month}`,
+  CUSTOMER_ORDERS: '/customer/orders',
+  CUSTOMER_ORDER_CANCEL: (id: string) => `/customer/orders/${id}/cancel`,
+  CUSTOMER_NOTIFICATIONS: '/customer/notifications',
+  CUSTOMER_NOTIFICATIONS_READ: '/customer/notifications/read',
+  CUSTOMER_COMPLAINTS: '/customer/complaints',
   RIDER_ROUTE: '/rider/route',
-  RIDER_STOP_DELIVERED: (id: string) => `/rider/stops/${id}/delivered`,
-  RIDER_STOP_NOT_DELIVERED: (id: string) => `/rider/stops/${id}/not-delivered`,
+  RIDER_ROUTE_ORDER: '/rider/route/order',
+  RIDER_STOP_DELIVERED: (deliveryId: string) =>
+    `/rider/stops/${deliveryId}/delivered`,
+  RIDER_STOP_NOT_DELIVERED: (deliveryId: string) =>
+    `/rider/stops/${deliveryId}/not-delivered`,
   RIDER_SYNC: '/rider/sync',
+  RIDER_COMPLAINTS: '/rider/complaints',
 } as const;

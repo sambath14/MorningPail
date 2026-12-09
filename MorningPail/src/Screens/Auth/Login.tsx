@@ -12,72 +12,49 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch } from 'react-redux';
 import { extractErrorMessage, post } from '../../ApiClient/ApiClient';
+import { LoginRequest, LoginResponse } from '../../ApiClient/ApiTypes';
 import { ENDPOINTS } from '../../ApiClient/Constants';
 import CommonButton from '../../Components/CommonButton/CommonButton';
 import InputComponent from '../../Components/InputComponents/InputComponent';
 import { setCredentials } from '../../Hooks/Redux/Auth';
 import { Fonts, LightTheme } from '../Utils/ColorFonts';
 import { HS, MS, Toast, VS } from '../Utils/Constants';
-import { RootStackParamList, User } from '../Utils/Types';
+import { RootStackParamList } from '../Utils/Types';
 
 const Login: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, 'Login'>>();
   const dispatch = useDispatch();
-  const role = route.params?.role ?? 'consumer';
+  const role = route.params?.role ?? 'customer';
 
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('123456');
-  const [otpSent, setOtpSent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const handleSendOtp = async () => {
+  const handleLogin = async () => {
     const cleaned = phone.replace(/\D/g, '');
     if (cleaned.length < 10) {
       setErrorMsg('Please enter a valid 10-digit phone number');
-      Toast('Please enter a valid 10-digit phone number');
       return;
     }
-    setErrorMsg(null);
-    setLoading(true);
-    try {
-      await post(ENDPOINTS.AUTH_LOGIN, { phone: cleaned, role });
-      setOtpSent(true);
-      Toast('OTP sent (use 123456 for mock)');
-    } catch (err) {
-      const hasResponse = Boolean((err as { response?: unknown })?.response);
-      if (hasResponse) {
-        const msg = extractErrorMessage(err);
-        setErrorMsg(msg);
-        Toast(msg);
-      } else {
-        // Fallback for offline/dev mock when server is not running
-        setOtpSent(true);
-        Toast('Mock OTP ready: 123456');
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyOtp = async () => {
-    const cleaned = phone.replace(/\D/g, '');
     if (otp.trim().length < 4) {
       setErrorMsg('Enter the 6-digit OTP');
-      Toast('Enter the 6-digit OTP');
       return;
     }
+
     setErrorMsg(null);
     setLoading(true);
     try {
-      const res = await post<{ token?: string; user?: User }>(
-        ENDPOINTS.AUTH_VERIFY_OTP,
-        { phone: cleaned, otp: otp.trim(), role },
-      );
+      const payload: LoginRequest = {
+        phone: cleaned,
+        otp: otp.trim(),
+        role,
+      };
+      const res = await post<LoginResponse>(ENDPOINTS.AUTH_LOGIN, payload);
       if (!res?.token || !res?.user) {
-        throw new Error('Invalid server response');
+        throw new Error('Invalid login response');
       }
       dispatch(setCredentials({ token: res.token, user: res.user, role }));
       navigation.reset({
@@ -85,40 +62,9 @@ const Login: React.FC = () => {
         routes: [{ name: role === 'rider' ? 'RiderRoute' : 'ConsumerTabs' }],
       });
     } catch (err) {
-      const hasResponse = Boolean((err as { response?: unknown })?.response);
-      if (hasResponse) {
-        const msg = extractErrorMessage(err);
-        setErrorMsg(msg);
-        Toast(msg);
-      } else if (otp.trim() === '123456') {
-        const mockUser: User = {
-          id: `${role}_${cleaned}`,
-          name: role === 'rider' ? 'Ramesh Kumar' : 'Ananya Sharma',
-          phone: cleaned,
-          role,
-          address: 'Flat 402, Greenview Apartments, Indiranagar',
-          landmark: 'Near Metro Pillar 64',
-          locationConfirmed: true,
-          deliveryInstructions: 'Leave in insulated bag outside door',
-          streakDays: 12,
-          walletBalance: 420,
-        };
-        dispatch(
-          setCredentials({
-            token: `mock_token_${role}_${Date.now()}`,
-            user: mockUser,
-            role,
-          }),
-        );
-        navigation.reset({
-          index: 0,
-          routes: [{ name: role === 'rider' ? 'RiderRoute' : 'ConsumerTabs' }],
-        });
-      } else {
-        const msg = 'Invalid OTP. Use 123456 for mock login.';
-        setErrorMsg(msg);
-        Toast(msg);
-      }
+      const msg = extractErrorMessage(err);
+      setErrorMsg(msg);
+      Toast(msg);
     } finally {
       setLoading(false);
     }
@@ -130,7 +76,10 @@ const Login: React.FC = () => {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.inner}
       >
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn}>
+        <TouchableOpacity
+          onPress={() => navigation.goBack()}
+          style={styles.backBtn}
+        >
           <Text style={styles.backText}>← Change role</Text>
         </TouchableOpacity>
 
@@ -139,36 +88,33 @@ const Login: React.FC = () => {
         </Text>
         <Text style={styles.title}>Welcome to MorningPail</Text>
         <Text style={styles.subtitle}>
-          Enter your mobile number to receive a one-time verification code.
+          Enter your mobile number and OTP to continue.
         </Text>
 
         <View style={styles.form}>
           <InputComponent
             label="Mobile Number"
-            placeholder="9876543210"
+            placeholder="9999000011"
             keyboardType="phone-pad"
             maxLength={10}
             value={phone}
             onChangeText={setPhone}
           />
 
-          {otpSent ? (
-            <InputComponent
-              label="OTP (Mock: 123456)"
-              placeholder="123456"
-              keyboardType="number-pad"
-              maxLength={6}
-              value={otp}
-              onChangeText={setOtp}
-            />
-          ) : null}
+          <InputComponent
+            label="OTP"
+            placeholder="123456"
+            keyboardType="number-pad"
+            maxLength={6}
+            value={otp}
+            onChangeText={setOtp}
+          />
 
-          {errorMsg ? (
-            <Text style={styles.errorText}>{errorMsg}</Text>
-          ) : null}
+          {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
+
           <CommonButton
-            title={otpSent ? 'Verify & Continue' : 'Send OTP'}
-            onPress={otpSent ? handleVerifyOtp : handleSendOtp}
+            title="Sign In"
+            onPress={handleLogin}
             loading={loading}
             style={styles.submitBtn}
           />

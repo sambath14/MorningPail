@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -6,10 +6,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { extractErrorMessage, get } from '../../../ApiClient/ApiClient';
+import { CalendarResponse, Subscription } from '../../../ApiClient/ApiTypes';
 import { ENDPOINTS } from '../../../ApiClient/Constants';
 import EmptyState from '../../../Components/EmptyState/EmptyState';
 import ErrorState from '../../../Components/ErrorState/ErrorState';
@@ -18,26 +19,37 @@ import Loader from '../../../Components/Loader/Loader';
 import StatusBadge from '../../../Components/StatusBadge/StatusBadge';
 import { Fonts, LightTheme } from '../../Utils/ColorFonts';
 import { HS, MS, VS } from '../../Utils/Constants';
-import { RootStackParamList, Subscription } from '../../Utils/Types';
-
-const UPCOMING_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+import { RootStackParamList } from '../../Utils/Types';
 
 const Subscriptions: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [subscriptions, setSubscriptions] = useState<Subscription[] | null>(
+    null,
+  );
+  const [calendar, setCalendar] = useState<CalendarResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const loadSubscriptions = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const month = new Date().toISOString().slice(0, 7);
     try {
-      const data = await get<Subscription[] | { items?: Subscription[] }>(
-        ENDPOINTS.SUBSCRIPTIONS,
-      );
-      const list = Array.isArray(data) ? data : data?.items ?? [];
-      setSubscriptions(Array.isArray(list) ? list : []);
+      const [subsRes, calRes] = await Promise.allSettled([
+        get<Subscription[]>(ENDPOINTS.CUSTOMER_SUBSCRIPTIONS),
+        get<CalendarResponse>(ENDPOINTS.CUSTOMER_CALENDAR(month)),
+      ]);
+
+      if (subsRes.status === 'rejected') {
+        setError(extractErrorMessage(subsRes.reason));
+      } else {
+        setSubscriptions(Array.isArray(subsRes.value) ? subsRes.value : []);
+      }
+
+      if (calRes.status === 'fulfilled') {
+        setCalendar(calRes.value ?? null);
+      }
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -45,11 +57,13 @@ const Subscriptions: React.FC = () => {
     }
   }, []);
 
-  useEffect(() => {
-    loadSubscriptions();
-  }, [loadSubscriptions]);
+  useFocusEffect(
+    useCallback(() => {
+      loadSubscriptions();
+    }, [loadSubscriptions]),
+  );
 
-  if (loading) {
+  if (loading && subscriptions === null) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <Header title="Subscriptions" showConsumerActions />
@@ -57,6 +71,9 @@ const Subscriptions: React.FC = () => {
       </SafeAreaView>
     );
   }
+
+  const list = subscriptions ?? [];
+  const calendarDays = (calendar?.days ?? []).slice(0, 7);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -66,62 +83,62 @@ const Subscriptions: React.FC = () => {
         <ErrorState message={error} onRetry={loadSubscriptions} />
       ) : (
         <ScrollView contentContainerStyle={styles.content}>
-          {/* 7-Day Calendar Strip */}
-          <View style={styles.calendarCard}>
-            <Text style={styles.cardTitle}>This Week’s Delivery Calendar</Text>
-            <View style={styles.daysRow}>
-              {UPCOMING_DAYS.map((day, idx) => (
-                <View
-                  key={day}
-                  style={[styles.dayBox, idx === 0 && styles.dayBoxActive]}
-                >
-                  <Text
-                    style={[styles.dayText, idx === 0 && styles.dayTextActive]}
-                  >
-                    {day}
-                  </Text>
+          {calendarDays.length > 0 ? (
+            <View style={styles.calendarCard}>
+              <Text style={styles.cardTitle}>Delivery Calendar</Text>
+              <View style={styles.daysRow}>
+                {calendarDays.map((day, idx) => (
                   <View
-                    style={[
-                      styles.dot,
-                      {
-                        backgroundColor:
-                          idx === 2 ? LightTheme.warning : LightTheme.success,
-                      },
-                    ]}
-                  />
-                </View>
-              ))}
+                    key={day.date}
+                    style={[styles.dayBox, idx === 0 && styles.dayBoxActive]}
+                  >
+                    <Text
+                      style={[styles.dayText, idx === 0 && styles.dayTextActive]}
+                    >
+                      {day.date.slice(8, 10)}
+                    </Text>
+                    <View
+                      style={[
+                        styles.dot,
+                        {
+                          backgroundColor:
+                            day.status === 'skipped' || day.status === 'paused'
+                              ? LightTheme.warning
+                              : LightTheme.success,
+                        },
+                      ]}
+                    />
+                  </View>
+                ))}
+              </View>
             </View>
-          </View>
+          ) : null}
 
-          {subscriptions.length === 0 ? (
+          {list.length === 0 ? (
             <EmptyState
               title="No active subscriptions"
               subtitle="Subscribe to daily milk or paneer from Home."
             />
           ) : (
-            subscriptions.map(sub => {
-              const status = sub?.status ?? 'active';
+            list.map(sub => {
+              const status = sub.status ?? 'active';
               return (
                 <TouchableOpacity
-                  key={String(sub?.id ?? Math.random())}
+                  key={sub.id}
                   activeOpacity={0.85}
                   style={styles.subCard}
                   onPress={() =>
-                    sub?.id &&
                     navigation.navigate('SubscriptionDetails', {
-                      subscriptionId: String(sub.id),
+                      subscriptionId: sub.id,
                     })
                   }
                 >
                   <View style={styles.subTop}>
                     <View>
-                      <Text style={styles.subName}>
-                        {sub?.productName ?? 'Subscription'}
-                      </Text>
+                      <Text style={styles.subName}>{sub.productName}</Text>
                       <Text style={styles.subMeta}>
-                        {sub?.quantity ?? 1} × {sub?.unit ?? ''} •{' '}
-                        {sub?.frequency ?? 'daily'} ({sub?.duration ?? 'plan'})
+                        {sub.quantity} × {sub.productUnit} • {sub.frequency} (
+                        {sub.planDays}d)
                       </Text>
                     </View>
                     <StatusBadge
@@ -131,7 +148,7 @@ const Subscriptions: React.FC = () => {
                   </View>
                   <View style={styles.subBottom}>
                     <Text style={styles.nextDate}>
-                      Next: {sub?.nextDeliveryDate ?? 'Tomorrow'}
+                      Ends: {sub.endDate}
                     </Text>
                     <Text style={styles.manageText}>Manage →</Text>
                   </View>
