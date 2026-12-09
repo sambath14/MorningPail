@@ -14,6 +14,7 @@ const router = Router();
 router.use(authenticate, authorize('customer'));
 
 router.get('/', subscriptionController.getMySubscriptions);
+router.get('/:id', subscriptionController.getSubscriptionById);
 router.post('/', validate(createSubscriptionSchema), subscriptionController.createSubscription);
 router.post('/:id/skip', validate(skipSubscriptionSchema), subscriptionController.skipSubscription);
 router.post('/:id/pause', validate(pauseSubscriptionSchema), subscriptionController.pauseSubscription);

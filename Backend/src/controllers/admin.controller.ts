@@ -196,11 +196,7 @@ export const listPayments = asyncHandler(async (req: Request, res: Response) => 
 
 export const getSettings = asyncHandler(async (_req: Request, res: Response) => {
   const settings = await settingsService.getSettings();
-  sendSuccess(res, {
-    ...settings,
-    orderCutoff: settings.order_cutoff_ist,
-    riderLockout: settings.rider_lockout_ist,
-  }, 'Settings fetched');
+  sendSuccess(res, settings, 'Settings fetched');
 });
 
 export const putSettings = asyncHandler(async (req: Request, res: Response) => {
@@ -208,11 +204,7 @@ export const putSettings = asyncHandler(async (req: Request, res: Response) => {
     order_cutoff_ist: req.body.order_cutoff_ist ?? req.body.order_cutoff ?? req.body.orderCutoff,
     rider_lockout_ist: req.body.rider_lockout_ist ?? req.body.rider_lockout ?? req.body.riderLockout,
   });
-  sendSuccess(res, {
-    ...updated,
-    orderCutoff: updated.order_cutoff_ist,
-    riderLockout: updated.rider_lockout_ist,
-  }, 'Settings updated');
+  sendSuccess(res, updated, 'Settings updated');
 });
 
 export const getCustomerLedger = asyncHandler(async (req: Request, res: Response) => {

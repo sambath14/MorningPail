@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS users (
   address TEXT,
   lat DOUBLE PRECISION,
   lng DOUBLE PRECISION,
+  delivery_instructions TEXT,
+  location_confirmed BOOLEAN NOT NULL DEFAULT false,
   assigned_rider_id UUID REFERENCES users(id),
   route_order INTEGER NOT NULL DEFAULT 0,
   assignment_locked BOOLEAN NOT NULL DEFAULT false,
@@ -117,6 +119,7 @@ CREATE TABLE IF NOT EXISTS deliveries (
   not_delivered_reason TEXT,
   delivered_at TIMESTAMPTZ,
   client_action_id TEXT UNIQUE,
+  route_order INTEGER NOT NULL DEFAULT 0,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (delivery_date, source_type, subscription_id),
   UNIQUE (delivery_date, source_type, one_time_order_id)
@@ -199,6 +202,27 @@ CREATE TABLE IF NOT EXISTS job_runs (
   status TEXT NOT NULL DEFAULT 'started',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (job, run_date)
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'info',
+  read_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS complaints (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('customer', 'rider')),
+  type TEXT NOT NULL,
+  text TEXT NOT NULL,
+  photo_base64 TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS complaints (

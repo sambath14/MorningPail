@@ -8,6 +8,14 @@ export const getMySubscriptions = asyncHandler(async (req: Request, res: Respons
   sendSuccess(res, subs, 'Subscriptions fetched');
 });
 
+export const getSubscriptionById = asyncHandler(async (req: Request, res: Response) => {
+  const sub = await subscriptionService.getSubscriptionDetail(
+    req.user!.id,
+    req.params.id as string
+  );
+  sendSuccess(res, sub, 'Subscription fetched');
+});
+
 export const createSubscription = asyncHandler(async (req: Request, res: Response) => {
   const result = await subscriptionService.createSubscription(req.user!.id, req.body);
   sendSuccess(res, result, result.message, 201);

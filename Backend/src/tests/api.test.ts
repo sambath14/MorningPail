@@ -177,9 +177,10 @@ describe('Backend API Integration', { timeout: 20000 }, () => {
       const patchRes = await request('/api/admin/settings', {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${adminToken}` },
-        body: JSON.stringify({ order_cutoff_ist: getRes.body.data.order_cutoff_ist }),
+        body: JSON.stringify({ order_cutoff_ist: getRes.body.data.orderCutoff }),
       });
       expect(patchRes.status).toBe(200);
+      expect(patchRes.body.data.orderCutoff).toBe(getRes.body.data.orderCutoff);
     });
 
     it('handles invalid UUIDs (400) and missing customer (404) cleanly on customer & wallet endpoints', async () => {
@@ -383,7 +384,8 @@ describe('Backend API Integration', { timeout: 20000 }, () => {
         headers: { Authorization: `Bearer ${riderToken}` },
       });
       expect(route.status).toBe(200);
-      expect(Array.isArray(route.body.data)).toBe(true);
+      expect(Array.isArray(route.body.data.stops)).toBe(true);
+      expect(Array.isArray(route.body.data.loadSummary)).toBe(true);
 
       const tick = await request('/api/internal/jobs/tick', { method: 'POST' });
       expect(tick.status).toBe(401);

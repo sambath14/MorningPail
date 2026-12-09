@@ -25,8 +25,14 @@ export async function getCustomerStreak(customerId: string) {
   };
 
   return {
-    ...streak,
-    milestones: milestonesRes.rows,
+    current: streak.current_streak,
+    longest: streak.longest_streak,
+    lastDeliveredDate: streak.last_delivered_date ?? null,
+    milestones: milestonesRes.rows.map((m) => ({
+      days: m.days,
+      title: m.title,
+      bonusPaise: m.bonus_paise,
+    })),
   };
 }
 

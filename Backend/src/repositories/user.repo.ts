@@ -10,9 +10,28 @@ export interface UserRow {
   address: string | null;
   lat: number | null;
   lng: number | null;
+  delivery_instructions: string | null;
+  location_confirmed: boolean;
   assigned_rider_id: string | null;
   active: boolean;
   created_at: Date;
+}
+
+export function toUserDto(user: UserRow) {
+  return {
+    id: user.id,
+    role: user.role,
+    name: user.name,
+    phone: user.phone ?? null,
+    email: user.email ?? null,
+    address: user.address ?? null,
+    lat: user.lat ?? null,
+    lng: user.lng ?? null,
+    deliveryInstructions: user.delivery_instructions ?? null,
+    locationConfirmed: Boolean(
+      user.location_confirmed || (user.address !== null && user.lat !== null && user.lng !== null)
+    ),
+  };
 }
 
 export async function findAdminByEmail(email: string): Promise<UserRow | null> {

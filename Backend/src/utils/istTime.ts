@@ -14,6 +14,11 @@ export function getISTTimeString(date: Date = new Date()): string {
   return ist.toISOString().slice(11, 16);
 }
 
+export function getISTIsoString(date: Date = new Date()): string {
+  const ist = toISTDate(date);
+  return ist.toISOString().replace('Z', '+05:30');
+}
+
 export function addDaysIST(dateStr: string, days: number): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + days));

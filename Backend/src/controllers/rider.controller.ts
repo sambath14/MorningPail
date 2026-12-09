@@ -5,10 +5,16 @@ import { AppError } from '../utils/errorResponse';
 import { env } from '../config/env';
 import * as riderService from '../services/rider.service';
 import * as jobService from '../services/job.service';
+import * as complaintService from '../services/complaint.service';
 
 export const getRoute = asyncHandler(async (req: Request, res: Response) => {
-  const stops = await riderService.getRiderRoute(req.user!.id);
-  sendSuccess(res, stops, 'Rider route fetched');
+  const route = await riderService.getRiderRoute(req.user!.id);
+  sendSuccess(res, route, 'Rider route fetched');
+});
+
+export const updateRouteOrder = asyncHandler(async (req: Request, res: Response) => {
+  const result = await riderService.updateTodayRouteOrder(req.user!.id, req.body.stopIds);
+  sendSuccess(res, result, 'Route order updated');
 });
 
 export const syncActions = asyncHandler(async (req: Request, res: Response) => {
@@ -28,13 +34,16 @@ export const markStopDelivered = asyncHandler(async (req: Request, res: Response
       lng,
       gpsTime,
       deviceTime,
-      offsetMinutes: Math.round((offsetMs ?? 0) / 60000),
+      offsetMs: offsetMs ?? 0,
     },
   ]);
-  const result = outcome.status === 'applied' ? 'accepted' : outcome.status === 'duplicate' ? 'duplicate' : 'rejected';
   sendSuccess(
     res,
-    { result, ...(outcome.reason ? { reason: outcome.reason } : {}), stopStatus: 'delivered' },
+    {
+      result: outcome.result,
+      reason: outcome.reason ?? null,
+      stopStatus: outcome.stopStatus ?? 'delivered',
+    },
     'Stop action processed'
   );
 });
@@ -50,15 +59,28 @@ export const markStopNotDelivered = asyncHandler(async (req: Request, res: Respo
       lat,
       lng,
       deviceTime,
-      offsetMinutes: Math.round((offsetMs ?? 0) / 60000),
+      offsetMs: offsetMs ?? 0,
     },
   ]);
-  const result = outcome.status === 'applied' ? 'accepted' : outcome.status === 'duplicate' ? 'duplicate' : 'rejected';
   sendSuccess(
     res,
-    { result, ...(outcome.reason ? { reason: outcome.reason } : {}), stopStatus: 'not_delivered' },
+    {
+      result: outcome.result,
+      reason: outcome.reason ?? null,
+      stopStatus: outcome.stopStatus ?? 'not_delivered',
+    },
     'Stop action processed'
   );
+});
+
+export const createRiderComplaint = asyncHandler(async (req: Request, res: Response) => {
+  const created = await complaintService.createComplaint(req.user!.id, 'rider', req.body);
+  sendSuccess(res, created, 'Complaint submitted', 201);
+});
+
+export const listRiderComplaints = asyncHandler(async (req: Request, res: Response) => {
+  const list = await complaintService.listMyComplaints(req.user!.id);
+  sendSuccess(res, list, 'Complaints fetched');
 });
 
 export const tickJobs = asyncHandler(async (req: Request, res: Response) => {

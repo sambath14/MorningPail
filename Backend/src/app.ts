@@ -14,11 +14,11 @@ import orderRoutes from './routes/order.routes';
 import checkoutRoutes from './routes/checkout.routes';
 import riderRoutes from './routes/rider.routes';
 import adminRoutes from './routes/admin.routes';
-import * as authController from './controllers/auth.controller';
+import customerRoutes from './routes/customer.routes';
+import * as customerController from './controllers/customer.controller';
 import { authenticate } from './middleware/auth';
 import { authorize } from './middleware/authorize';
 import { validate } from './middleware/validate';
-import { updateCustomerLocationSchema } from './validators/admin.validator';
 
 const app = express();
 
@@ -52,6 +52,7 @@ app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.get('/health', (_req, res) => {
   sendSuccess(res, { status: 'ok', service: 'morningpail-backend' }, 'Healthy');
 });
+app.get('/api/time', customerController.getTime);
 
 app.use('/api/admin', adminRoutes);
 app.use('/api/auth', authRoutes);
@@ -63,7 +64,9 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/customer/wallet', walletRoutes);
 app.use('/api/customer/subscriptions', subscriptionRoutes);
 app.use('/api/customer/orders', orderRoutes);
-app.patch('/api/customer/location', authenticate, authorize('customer'), validate(updateCustomerLocationSchema), authController.updateMyLocation);
+app.use('/api/customer', customerRoutes);
+app.get('/api/notifications', authenticate, authorize('customer'), customerController.getNotifications);
+app.post('/api/notifications/read', authenticate, authorize('customer'), validate(customerController.markReadSchema), customerController.markNotificationsRead);
 app.use('/api', checkoutRoutes);
 app.use('/api', riderRoutes);
 

@@ -13,7 +13,8 @@
     "db:schema": "tsx src/db/applySchema.ts",
     "db:reset": "tsx src/db/resetDb.ts",
     "test": "vitest run src/tests",
-    "test:api": "vitest run src/tests/api.test.ts"
+    "test:api": "vitest run src/tests/api.test.ts",
+    "check:mobile": "node scripts/check-mobile-api.mjs"
   },
   "keywords": [],
   "author": "",

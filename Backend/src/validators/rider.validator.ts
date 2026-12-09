@@ -27,11 +27,15 @@ export const riderSyncSchema = z.object({
       status: z.enum(['delivered', 'not_delivered']),
       notDeliveredReason: z.string().optional(),
       deviceTime: z.string().datetime(),
-      offsetMinutes: z.number().int().optional(),
+      offsetMs: z.number().int().optional(),
       gpsTime: z.string().datetime().optional(),
       lat: z.number().optional(),
       lng: z.number().optional(),
       photoBase64: z.string().optional(),
     })
   ),
+});
+
+export const riderRouteOrderSchema = z.object({
+  stopIds: z.array(z.string().uuid()).min(1),
 });

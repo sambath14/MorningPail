@@ -3,12 +3,42 @@ import { AppError } from '../utils/errorResponse';
 import { getEffectiveFromIST } from './subscription.service';
 import { applyWalletEntry } from './wallet.service';
 
+interface OneTimeOrderRow {
+  id: string;
+  delivery_date: string;
+  items: Array<{
+    productId: string;
+    name: string;
+    unit: string;
+    quantity: number;
+    unitPrice?: number;
+    unitPricePaise?: number;
+  }>;
+  total_amount: number;
+  status: string;
+  created_at: Date;
+}
+
 export async function listCustomerOrders(customerId: string) {
-  const res = await query(
-    `SELECT * FROM one_time_orders WHERE customer_id = $1 ORDER BY created_at DESC`,
+  const res = await query<OneTimeOrderRow>(
+    `SELECT id, delivery_date::text, items, total_amount, status, created_at
+     FROM one_time_orders WHERE customer_id = $1 ORDER BY created_at DESC`,
     [customerId]
   );
-  return res.rows;
+  return res.rows.map((o) => ({
+    id: o.id,
+    deliveryDate: o.delivery_date,
+    items: (o.items ?? []).map((it) => ({
+      productId: it.productId,
+      name: it.name,
+      unit: it.unit,
+      quantity: it.quantity,
+      unitPricePaise: it.unitPricePaise ?? it.unitPrice ?? 0,
+    })),
+    totalAmountPaise: o.total_amount,
+    status: o.status,
+    createdAt: new Date(o.created_at).toISOString(),
+  }));
 }
 
 export async function cancelOneTimeOrder(customerId: string, orderId: string) {
@@ -49,7 +79,6 @@ export async function cancelOneTimeOrder(customerId: string, orderId: string) {
       [orderId]
     );
 
-    // Refund to wallet (never touch wallet on normal payment/delivery, only on refund)
     const walletResult = await applyWalletEntry(
       {
         customerId,
@@ -65,8 +94,8 @@ export async function cancelOneTimeOrder(customerId: string, orderId: string) {
     return {
       orderId,
       status: 'cancelled',
-      refundedAmount: order.total_amount,
-      walletBalance: walletResult.balance,
+      refundedAmountPaise: order.total_amount,
+      walletBalancePaise: walletResult.balancePaise,
     };
   });
 }

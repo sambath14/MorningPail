@@ -36,5 +36,14 @@ export const adminAdjustWallet = asyncHandler(async (req: Request, res: Response
     idempotencyKey,
     checkAvailableForDebit: type === 'debit',
   });
-  sendSuccess(res, result, result.applied ? 'Wallet adjusted' : 'Duplicate request ignored');
+  sendSuccess(
+    res,
+    {
+      applied: result.applied,
+      balancePaise: result.balancePaise,
+      reservedPaise: result.reservedPaise,
+      availablePaise: result.availablePaise,
+    },
+    result.applied ? 'Wallet adjusted' : 'Duplicate request ignored'
+  );
 });
