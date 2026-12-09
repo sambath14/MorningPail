@@ -36,7 +36,7 @@ async function request(path: string, init?: RequestInit) {
     },
   });
   const body = await res.json().catch(() => null);
-  return { status: res.status, body };
+  return { status: res.status, headers: res.headers, body };
 }
 
 describe('Backend API Integration', { timeout: 15000 }, () => {
@@ -84,5 +84,61 @@ describe('Backend API Integration', { timeout: 15000 }, () => {
     expect(status).toBe(200);
     expect(body?.success).toBe(true);
     expect(Array.isArray(body?.data)).toBe(true);
+  });
+
+  describe('CORS configuration', () => {
+    it('allows production CRM origin with credentials', async () => {
+      const { status, headers } = await request('/health', {
+        headers: { Origin: 'https://morningpail-crm.onrender.com' },
+      });
+      expect(status).toBe(200);
+      expect(headers.get('access-control-allow-origin')).toBe('https://morningpail-crm.onrender.com');
+      expect(headers.get('access-control-allow-credentials')).toBe('true');
+    });
+
+    it('allows local development origins (localhost and 127.0.0.1)', async () => {
+      for (const origin of ['http://localhost:5173', 'http://127.0.0.1:5173']) {
+        const { status, headers } = await request('/health', {
+          headers: { Origin: origin },
+        });
+        expect(status).toBe(200);
+        expect(headers.get('access-control-allow-origin')).toBe(origin);
+      }
+    });
+
+    it('rejects unauthorized origins with 403', async () => {
+      const { status, headers } = await request('/health', {
+        headers: { Origin: 'https://evil.example.com' },
+      });
+      expect(status).toBe(403);
+      expect(headers.get('access-control-allow-origin')).toBeNull();
+    });
+
+    it('handles OPTIONS preflight and allows Authorization & Content-Type headers', async () => {
+      const { status, headers } = await request('/api/admin/dashboard', {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'https://morningpail-crm.onrender.com',
+          'Access-Control-Request-Method': 'GET',
+          'Access-Control-Request-Headers': 'Content-Type, Authorization',
+        },
+      });
+      expect(status).toBe(204);
+      expect(headers.get('access-control-allow-origin')).toBe('https://morningpail-crm.onrender.com');
+      expect(headers.get('access-control-allow-headers')).toContain('Authorization');
+      expect(headers.get('access-control-allow-methods')).toContain('PATCH');
+    });
+
+    it('includes CORS headers on API error responses (e.g. 401)', async () => {
+      const { status, headers } = await request('/api/admin/dashboard', {
+        headers: {
+          Origin: 'https://morningpail-crm.onrender.com',
+          Authorization: 'Bearer invalid-token',
+        },
+      });
+      expect(status).toBe(401);
+      expect(headers.get('access-control-allow-origin')).toBe('https://morningpail-crm.onrender.com');
+      expect(headers.get('access-control-allow-credentials')).toBe('true');
+    });
   });
 });

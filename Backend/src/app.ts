@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { env } from './config/env';
 import { errorHandler } from './middleware/errorHandler';
+import { AppError } from './utils/errorResponse';
 import { sendSuccess } from './utils/successResponse';
 import authRoutes from './routes/auth.routes';
 import productRoutes from './routes/product.routes';
@@ -18,12 +19,24 @@ const app = express();
 
 app.set('trust proxy', 1);
 app.use(helmet());
-app.use(
-  cors({
-    origin: env.corsOrigins,
-    credentials: true,
-  })
-);
+
+const corsOptions: cors.CorsOptions = {
+  origin(origin, callback) {
+    // Allow non-browser clients (curl, Razorpay webhooks, cron-job.org) with no Origin header
+    if (!origin) return callback(null, true);
+    const normalized = origin.trim().replace(/\/+$/, '');
+    if (env.corsOrigins.includes(normalized)) {
+      return callback(null, true);
+    }
+    return callback(new AppError('Origin not allowed by CORS', 403));
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  optionsSuccessStatus: 204,
+};
+
+app.use(cors(corsOptions));
 
 // Razorpay webhook requires raw body for HMAC-SHA256 verification
 app.use('/api/webhooks/razorpay', express.raw({ type: 'application/json' }));
@@ -47,6 +60,10 @@ app.use('/api/customer/subscriptions', subscriptionRoutes);
 app.use('/api/customer/orders', orderRoutes);
 app.use('/api', checkoutRoutes);
 app.use('/api', riderRoutes);
+
+app.use((_req, _res, next) => {
+  next(new AppError('Route not found', 404));
+});
 
 app.use(errorHandler);
 
