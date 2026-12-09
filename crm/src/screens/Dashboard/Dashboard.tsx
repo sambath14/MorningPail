@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Bike,
@@ -18,120 +18,74 @@ import { get } from '../../utils/apihandler';
 import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatCurrency } from '../../utils/formatDate';
 
-interface RiderRouteProgress {
-  riderId: string;
-  riderName: string;
-  area?: string;
-  delivered: number;
-  pending: number;
-  notDelivered: number;
-  total: number;
-}
-
-interface DashboardStats {
-  totalRiders: number;
-  totalCustomers: number;
-  tomorrowOrders: number;
-  todayDelivered: number;
-  todayPending: number;
-  todayNotDelivered: number;
-  paymentsReceivedToday: number;
-  totalWalletBalance: number;
-  unassignedCustomers: number;
-  todayRoutes: RiderRouteProgress[];
-}
-
-const MOCK_DASHBOARD: DashboardStats = {
-  totalRiders: 14,
-  totalCustomers: 482,
-  tomorrowOrders: 418,
-  todayDelivered: 392,
-  todayPending: 18,
-  todayNotDelivered: 8,
-  paymentsReceivedToday: 24650,
-  totalWalletBalance: 148920,
-  unassignedCustomers: 6,
-  todayRoutes: [
-    {
-      riderId: 'r-1',
-      riderName: 'Ramesh Kumar',
-      area: 'Indiranagar',
-      delivered: 48,
-      pending: 2,
-      notDelivered: 1,
-      total: 51,
-    },
-    {
-      riderId: 'r-2',
-      riderName: 'Suresh Babu',
-      area: 'Koramangala',
-      delivered: 42,
-      pending: 0,
-      notDelivered: 2,
-      total: 44,
-    },
-    {
-      riderId: 'r-3',
-      riderName: 'Mahesh Yadav',
-      area: 'HSR Layout',
-      delivered: 35,
-      pending: 6,
-      notDelivered: 1,
-      total: 42,
-    },
-  ],
-};
+import type { DashboardStats } from '../../types/api';
 
 export function Dashboard() {
   const navigate = useNavigate();
-  const [stats, setStats] = useState<DashboardStats>(MOCK_DASHBOARD);
+  const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  useEffect(() => {
-    let active = true;
+  const loadDashboard = useCallback(() => {
+    setLoading(true);
+    setError(null);
     get<DashboardStats>(CRM_ENDPOINTS.DASHBOARD)
       .then((data) => {
-        if (active && data) setStats(data);
+        if (data) setStats(data);
       })
       .catch((err: unknown) => {
-        if (!active) return;
         const msg =
           (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
           'Unable to load live dashboard metrics.';
+        setError(msg);
         setToast({ message: msg, type: 'error' });
       })
       .finally(() => {
-        if (active) setLoading(false);
+        setLoading(false);
       });
-    return () => {
-      active = false;
-    };
   }, []);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
 
   return (
     <AdminLayout
       title="Dashboard"
       subtitle="Daily morning milk delivery overview"
     >
+      {error ? (
+        <div className="mb-6 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={loadDashboard}
+            className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard
           title="Total Riders"
-          value={stats.totalRiders}
+          value={stats?.totalRiders ?? 0}
           icon={<Bike className="h-4 w-4" />}
           accent="blue"
           onClick={() => navigate('/riders')}
         />
         <StatCard
           title="Total Customers"
-          value={stats.totalCustomers}
+          value={stats?.totalCustomers ?? 0}
           icon={<Users className="h-4 w-4" />}
           accent="blue"
           onClick={() => navigate('/customers')}
         />
         <StatCard
           title="Tomorrow's Orders"
-          value={stats.tomorrowOrders}
+          value={stats?.tomorrowOrders ?? 0}
           subtitle="View demand & cutoff"
           icon={<ClipboardList className="h-4 w-4" />}
           accent="blue"
@@ -139,35 +93,35 @@ export function Dashboard() {
         />
         <StatCard
           title="Today Delivered"
-          value={stats.todayDelivered}
+          value={stats?.todayDelivered ?? 0}
           icon={<CheckCircle2 className="h-4 w-4" />}
           accent="green"
           onClick={() => navigate('/riders')}
         />
         <StatCard
           title="Today Pending"
-          value={stats.todayPending}
+          value={stats?.todayPending ?? 0}
           icon={<Clock className="h-4 w-4" />}
           accent="amber"
           onClick={() => navigate('/riders')}
         />
         <StatCard
           title="Today Not Delivered"
-          value={stats.todayNotDelivered}
+          value={stats?.todayNotDelivered ?? 0}
           icon={<XCircle className="h-4 w-4" />}
           accent="red"
           onClick={() => navigate('/support')}
         />
         <StatCard
           title="Payments Received Today"
-          value={formatCurrency(stats.paymentsReceivedToday)}
+          value={formatCurrency(Math.round((stats?.paymentsTodayPaise ?? 0) / 100))}
           icon={<IndianRupee className="h-4 w-4" />}
           accent="green"
           onClick={() => navigate('/payments')}
         />
         <StatCard
           title="Total Wallet Balance"
-          value={formatCurrency(stats.totalWalletBalance)}
+          value={formatCurrency(Math.round((stats?.totalWalletBalancePaise ?? 0) / 100))}
           subtitle="Sum of all customer wallets"
           icon={<Wallet className="h-4 w-4" />}
           accent="slate"
@@ -175,7 +129,7 @@ export function Dashboard() {
         />
         <StatCard
           title="Unassigned Customers"
-          value={stats.unassignedCustomers}
+          value={stats?.unassignedCustomers ?? 0}
           subtitle="Needs rider assignment"
           icon={<UserX className="h-4 w-4" />}
           accent="amber"
@@ -197,48 +151,50 @@ export function Dashboard() {
         </div>
 
         <div className="space-y-4">
-          {(stats.todayRoutes ?? []).map((route) => {
-            const pct =
-              route.total > 0
-                ? Math.round((route.delivered / route.total) * 100)
-                : 0;
-            return (
-              <div
-                key={route.riderId}
-                onClick={() => navigate(`/riders/${route.riderId}`)}
-                className="cursor-pointer rounded-lg border border-border bg-surface-low p-4 transition hover:border-fresh-blue/40"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-semibold text-ink">
-                      {route.riderName}
-                    </p>
-                    {route.area && (
-                      <p className="text-xs text-ink-muted">{route.area}</p>
-                    )}
+          {(stats?.todayRoutes ?? []).length === 0 ? (
+            <p className="text-sm text-ink-muted">{loading ? 'Loading...' : 'No data yet'}</p>
+          ) : (
+            (stats?.todayRoutes ?? []).map((route) => {
+              const total = route.delivered + route.pending + route.notDelivered;
+              const pct = total > 0 ? Math.round((route.delivered / total) * 100) : 0;
+              return (
+                <div
+                  key={route.riderId}
+                  onClick={() => navigate(`/riders/${route.riderId}`)}
+                  className="cursor-pointer rounded-lg border border-border bg-surface-low p-4 transition hover:border-fresh-blue/40"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-ink">
+                        {route.riderName}
+                      </p>
+                      {route.lastUpdated && (
+                        <p className="text-xs text-ink-muted">Updated {route.lastUpdated}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-4 text-xs tabular-nums">
+                      <span className="font-medium text-success">
+                        Delivered: {route.delivered}
+                      </span>
+                      <span className="font-medium text-warning">
+                        Pending: {route.pending}
+                      </span>
+                      <span className="font-medium text-error">
+                        Not Delivered: {route.notDelivered}
+                      </span>
+                      <span className="font-semibold text-ink">{pct}%</span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-4 text-xs tabular-nums">
-                    <span className="font-medium text-success">
-                      Delivered: {route.delivered}
-                    </span>
-                    <span className="font-medium text-warning">
-                      Pending: {route.pending}
-                    </span>
-                    <span className="font-medium text-error">
-                      Not Delivered: {route.notDelivered}
-                    </span>
-                    <span className="font-semibold text-ink">{pct}%</span>
+                  <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-surface-container">
+                    <div
+                      className="h-full rounded-full bg-success-bright transition-all"
+                      style={{ width: `${pct}%` }}
+                    />
                   </div>
                 </div>
-                <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-surface-container">
-                  <div
-                    className="h-full rounded-full bg-success-bright transition-all"
-                    style={{ width: `${pct}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
+              );
+            })
+          )}
         </div>
       </section>
 

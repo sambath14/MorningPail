@@ -9,6 +9,8 @@ export const CRM_ENDPOINTS = {
   TOMORROW_DEMAND: '/api/admin/demand/tomorrow',
   CUSTOMERS: '/api/admin/customers',
   CUSTOMER_DETAILS: (id: string) => `/api/admin/customers/${id}`,
+  CUSTOMER_LEDGER: (id: string) => `/api/admin/customers/${id}/ledger`,
+  CUSTOMER_PAYMENTS: (id: string) => `/api/admin/customers/${id}/payments`,
   CUSTOMER_WALLET: (id: string) => `/api/admin/customers/${id}/wallet`,
   CUSTOMER_LOCATION: (id: string) => `/api/admin/customers/${id}/location`,
   CUSTOMER_RIDER: (id: string) => `/api/admin/customers/${id}/rider`,
@@ -21,10 +23,12 @@ export const CRM_ENDPOINTS = {
   OFFERS: '/api/admin/offers',
   OFFER_BY_ID: (id: string) => `/api/admin/offers/${id}`,
   PAYMENTS: '/api/admin/payments',
-  SUPPORT: '/api/admin/support',
-  SUPPORT_BY_ID: (id: string) => `/api/admin/support/${id}`,
-  SUPPORT_RESOLVE: (id: string) => `/api/admin/support/${id}/resolve`,
-  SETTINGS: '/api/admin/configure',
+  SUBSCRIPTIONS: '/api/admin/subscriptions',
+  SUBSCRIPTION_DETAILS: (id: string) => `/api/admin/subscriptions/${id}`,
+  SUPPORT: '/api/admin/complaints',
+  SUPPORT_BY_ID: (id: string) => `/api/admin/complaints/${id}`,
+  SUPPORT_RESOLVE: (id: string) => `/api/admin/complaints/${id}/resolve`,
+  SETTINGS: '/api/admin/settings',
 } as const;
 
 export const API_ENDPOINTS = {

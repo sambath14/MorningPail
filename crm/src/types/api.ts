@@ -5,18 +5,30 @@ export interface DashboardStats {
   todayDelivered: number;
   todayPending: number;
   todayNotDelivered: number;
-  paymentsReceivedToday: number;
-  totalWalletBalance: number;
+  paymentsTodayPaise: number;
+  totalWalletBalancePaise: number;
   unassignedCustomers: number;
   todayRoutes: {
     riderId: string;
     riderName: string;
-    area?: string;
     delivered: number;
     pending: number;
     notDelivered: number;
-    total: number;
+    lastUpdated: string | null;
   }[];
+}
+
+export interface TomorrowDemandDetail {
+  customerId: string;
+  customerName: string;
+  address: string;
+  riderName: string;
+  productName: string;
+  unit: string;
+  qty: number;
+  plan: string;
+  source: 'subscription' | 'one_time';
+  instructions?: string | null;
 }
 
 export interface TomorrowDemandData {
@@ -25,18 +37,7 @@ export interface TomorrowDemandData {
   cutoffTime: string;
   summary: { productId: string; productName: string; unit: string; totalQty: number }[];
   byRider: { riderId: string; riderName: string; items: { productName: string; unit: string; qty: number }[] }[];
-  details: {
-    customerId: string;
-    customerName: string;
-    address: string;
-    riderName: string;
-    productName: string;
-    unit: string;
-    qty: number;
-    plan: string;
-    source: 'subscription' | 'one_time';
-    instructions?: string;
-  }[];
+  details: TomorrowDemandDetail[];
 }
 
 export interface SettingsData {

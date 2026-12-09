@@ -1,13 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { AdminLayout } from '../../common/Sidebar';
 import { Toast, type ToastState } from '../../common/Toast';
-import { get, put } from '../../utils/apihandler';
+import { get, patch } from '../../utils/apihandler';
 import { CRM_ENDPOINTS } from '../../constants/api';
-
-interface ConfigData {
-  order_cutoff: string;
-  rider_lockout: string;
-}
+import type { SettingsData } from '../../types/api';
 
 export function Configure() {
   const [orderCutoff, setOrderCutoff] = useState('20:00');
@@ -18,11 +14,13 @@ export function Configure() {
 
   useEffect(() => {
     let active = true;
-    get<ConfigData>(CRM_ENDPOINTS.SETTINGS)
+    get<SettingsData>(CRM_ENDPOINTS.SETTINGS)
       .then((res) => {
         if (!active) return;
-        if (res?.order_cutoff) setOrderCutoff(res.order_cutoff);
-        if (res?.rider_lockout) setRiderLockout(res.rider_lockout);
+        const cutoff = res?.orderCutoff ?? res?.order_cutoff_ist;
+        const lockout = res?.riderLockout ?? res?.rider_lockout_ist;
+        if (cutoff) setOrderCutoff(cutoff);
+        if (lockout) setRiderLockout(lockout);
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -50,9 +48,9 @@ export function Configure() {
 
     setSaving(true);
     try {
-      await put(CRM_ENDPOINTS.SETTINGS, {
-        order_cutoff: orderCutoff,
-        rider_lockout: riderLockout,
+      await patch(CRM_ENDPOINTS.SETTINGS, {
+        orderCutoff,
+        riderLockout,
       });
       setToast({ message: 'Configuration saved successfully.', type: 'success' });
     } catch (err: unknown) {

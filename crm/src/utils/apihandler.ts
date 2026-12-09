@@ -49,6 +49,25 @@ function unwrapResponse<T>(body: unknown): T {
   return body as T;
 }
 
+export interface PaginatedList<T> {
+  items: T[];
+  page: number;
+  limit: number;
+  total: number;
+}
+
+export async function getList<T>(url: string, config?: AxiosRequestConfig): Promise<PaginatedList<T>> {
+  const res = await api.get(url, config);
+  const body = res.data as Record<string, unknown> | undefined;
+  const items = Array.isArray(body?.data) ? (body.data as T[]) : [];
+  return {
+    items,
+    page: Number(body?.page ?? 1),
+    limit: Number(body?.limit ?? (items.length || 20)),
+    total: Number(body?.total ?? items.length),
+  };
+}
+
 export async function get<T>(url: string, config?: AxiosRequestConfig): Promise<T> {
   const res = await api.get(url, config);
   return unwrapResponse<T>(res.data);
