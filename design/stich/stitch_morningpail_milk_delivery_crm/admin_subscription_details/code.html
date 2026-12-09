@@ -1,0 +1,251 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Subscription Details — MorningPail</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'fresh-blue': '#2563EB',
+        'fresh-blue-soft': '#EFF6FF',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-bright': '#16A34A',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#166534',
+        'warning': '#B45309',
+        'warning-bright': '#F59E0B',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#92400E',
+        'light-primary': '#004AC6',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2563EB',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#475569',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E2E8F0',
+        'light-on-secondary-container': '#1E293B',
+        'light-error': '#DC2626',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#991B1B',
+        'light-background': '#F5F7FA',
+        'light-on-background': '#0F172A',
+        'light-surface': '#F5F7FA',
+        'light-surface-dim': '#E2E8F0',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-surface-container-highest': '#CBD5E1',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#F1F5F9',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-inverse-surface': '#0F172A',
+        'light-inverse-on-surface': '#F8FAFC',
+        'light-inverse-primary': '#93C5FD',
+        'light-shadow': '#0F172A',
+        'light-scrim': '#0F172A',
+        'dark-primary': '#93C5FD',
+        'dark-on-primary': '#002A78',
+        'dark-primary-container': '#2563EB',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#94A3B8',
+        'dark-on-secondary': '#0B1220',
+        'dark-secondary-container': '#1E293B',
+        'dark-on-secondary-container': '#E2E8F0',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#7F1D1D',
+        'dark-error-container': '#991B1B',
+        'dark-on-error-container': '#FEE2E2',
+        'dark-background': '#0B1220',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#0B1220',
+        'dark-surface-dim': '#060A12',
+        'dark-surface-bright': '#1E293B',
+        'dark-surface-container-lowest': '#151E2E',
+        'dark-surface-container-low': '#151E2E',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-surface-container-highest': '#475569',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-variant': '#1E293B',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-inverse-surface': '#F8FAFC',
+        'dark-inverse-on-surface': '#0B1220',
+        'dark-inverse-primary': '#2563EB',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <aside class="w-60 shrink-0 min-h-[1024px] bg-light-surface-container-lowest border-r border-light-outline-variant hidden lg:flex flex-col justify-between sticky top-0 self-start" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <div class="h-16 px-5 flex items-center gap-2.5 border-b border-light-outline-variant">
+          <div class="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">water_drop</span>
+          </div>
+          <div class="leading-tight">
+            <span data-design-text-token="title-md" class="block font-title text-title-md text-light-on-surface">MorningPail</span>
+            <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Operations CRM</span>
+          </div>
+        </div>
+        <nav aria-label="Main navigation" class="p-3 space-y-1">
+          <a href="../dashboard/Dashboard.html" class="flex items-center gap-3 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container-low"><span class="material-symbols-outlined text-[20px]">dashboard</span><span class="font-label text-label-lg">Dashboard</span></a>
+          <a href="../tomorrows-demand/TomorrowsDemand.html" class="flex items-center gap-3 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container-low"><span class="material-symbols-outlined text-[20px]">local_shipping</span><span class="font-label text-label-lg">Tomorrow&#39;s Demand</span></a>
+          <a href="../customers-list/CustomersList.html" class="flex items-center gap-3 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container-low"><span class="material-symbols-outlined text-[20px]">group</span><span class="font-label text-label-lg">Customers</span></a>
+          <a href="../subscriptions-list/SubscriptionsList.html" aria-current="page" class="flex items-center gap-3 px-3 py-2 rounded bg-fresh-blue-soft text-light-primary"><span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;">event_repeat</span><span class="font-label text-label-lg">Subscriptions</span></a>
+          <a href="../riders-list/RidersList.html" class="flex items-center gap-3 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container-low"><span class="material-symbols-outlined text-[20px]">two_wheeler</span><span class="font-label text-label-lg">Riders</span></a>
+          <a href="../products/Products.html" class="flex items-center gap-3 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container-low"><span class="material-symbols-outlined text-[20px]">inventory_2</span><span class="font-label text-label-lg">Products</span></a>
+          <a href="../offers/Offers.html" class="flex items-center gap-3 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container-low"><span class="material-symbols-outlined text-[20px]">local_offer</span><span class="font-label text-label-lg">Offers</span></a>
+          <a href="../payments/Payments.html" class="flex items-center gap-3 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container-low"><span class="material-symbols-outlined text-[20px]">payments</span><span class="font-label text-label-lg">Payments</span></a>
+          <a href="../support/Support.html" class="flex items-center gap-3 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container-low"><span class="material-symbols-outlined text-[20px]">support_agent</span><span class="font-label text-label-lg">Support</span></a>
+          <a href="../configure/Configure.html" class="flex items-center gap-3 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-surface-container-low"><span class="material-symbols-outlined text-[20px]">settings</span><span class="font-label text-label-lg">Configure</span></a>
+        </nav>
+      </div>
+      <div class="p-3 border-t border-light-outline-variant">
+        <a href="../login/Login.html" class="flex items-center gap-3 px-3 py-2 rounded text-light-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container"><span class="material-symbols-outlined text-[20px]">logout</span><span class="font-label text-label-lg">Logout</span></a>
+      </div>
+    </aside>
+
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="h-16 bg-light-surface-container-lowest border-b border-light-outline-variant px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20">
+        <div class="flex items-center gap-3">
+          <a href="../subscriptions-list/SubscriptionsList.html" aria-label="Back to Subscriptions" class="inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+          </a>
+          <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Subscription #SUB-2041</h1>
+        </div>
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDqwPKJdXEvkZYz15HOFup1XS_6G0r_11Kqji43j5YGWdX3RZbsyyzHTimrRF3_GFSScwhW1nDaET82lO6lEJpWtEvU9YkMktyg4v-fcIDToUSYmQ3KJ3wKASz1KokldhwP6vkR2Crn3NQ5TN_nN0h3uHt7fJSsyGPgR9-4bxBfcFVatavOQt7EVJHo8XicQgxOikTifdAKrhcdjkUzf8PTBx65-wfaeCGdvCuZJG8HEC-0e2r_aA" alt="Arjun Mehta" class="w-9 h-9 rounded-full object-cover border border-light-outline-variant">
+      </header>
+
+      <main class="flex-1 p-4 sm:p-6 max-w-5xl space-y-6">
+        <!-- Cost & Wallet Cover Cards -->
+        <section class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
+          <article class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-5 shadow-sm">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Per-Day Cost</span>
+            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface tabular-nums mt-1">₹120</p>
+          </article>
+          <article class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-5 shadow-sm">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Estimated Monthly Cost</span>
+            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface tabular-nums mt-1">₹3,600</p>
+          </article>
+          <article class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-5 shadow-sm">
+            <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Wallet Days of Cover</span>
+            <p data-design-text-token="headline-lg" class="font-headline text-headline-lg text-success tabular-nums mt-1">11 days</p>
+          </article>
+        </section>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+          <!-- Items -->
+          <section class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-5 shadow-sm space-y-4">
+            <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Subscription Items</h2>
+            <div class="flex items-center justify-between py-2 border-b border-light-outline-variant">
+              <div class="flex items-center gap-3">
+                <img src="https://lh3.googleusercontent.com/aida/ALJJyrDjAcJ44cIHayrmOpISNLWAc7eXJY5IpOjEyIlOP0RkoRjPmtLqRlvO4qchsLJsjZPk0WGzD7YUEIiAABSrN7yGECu3UR-PyUVVV4M6jTe4Ol67R10wI_u_NIe7yVqSKjxfC0JywA7lK1GojDTxut_hzOMql2-qFXm4ihBoAjGhmCA35PRP2oy-WVpsYeZtlY6r2spiS5kKt-SYEd2FpWfN-4eAqUxjVoqm54RFcqt8ujAlAf7tarPlKA" alt="Cow Milk 500 ml" class="w-12 h-12 rounded object-cover border border-light-outline-variant">
+                <div>
+                  <p class="font-body text-body-md font-medium text-light-on-surface">Cow Milk 500 ml</p>
+                  <p class="font-body text-body-sm text-light-on-surface-variant tabular-nums">₹60 × 2 units</p>
+                </div>
+              </div>
+              <span class="font-body text-body-md font-semibold tabular-nums">₹120/day</span>
+            </div>
+            <div class="text-body-sm text-light-on-surface-variant space-y-1">
+              <p>Customer: <strong class="text-light-on-surface">Priya Sharma</strong> (+91 98450 12345)</p>
+              <p>Assigned Rider: <strong class="text-light-on-surface">Ramesh Kumar</strong></p>
+            </div>
+          </section>
+
+          <!-- Schedule, Pause Range & Skipped Dates -->
+          <section class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-5 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Schedule &amp; Overrides</h2>
+              <span class="px-2.5 py-1 rounded-full bg-success-container text-on-success-container font-label text-label-md">Active</span>
+            </div>
+            <dl class="divide-y divide-light-outline-variant text-body-md">
+              <div class="py-2.5 flex justify-between"><dt class="text-light-on-surface-variant">Frequency</dt><dd class="font-medium">Daily (30-day plan)</dd></div>
+              <div class="py-2.5 flex justify-between"><dt class="text-light-on-surface-variant">Next Delivery</dt><dd class="font-medium tabular-nums">09 Dec 2026, 6:00 AM IST</dd></div>
+              <div class="py-2.5 flex justify-between"><dt class="text-light-on-surface-variant">Pause Range</dt><dd class="text-light-on-surface-variant">None scheduled</dd></div>
+              <div class="py-2.5 flex justify-between"><dt class="text-light-on-surface-variant">Skipped Dates</dt><dd class="font-medium tabular-nums">14 Dec 2026, 15 Dec 2026</dd></div>
+            </dl>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+
+</body></html>

@@ -1,0 +1,495 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Offer Page — MorningPail</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'fresh-blue': '#2563EB',
+        'fresh-blue-soft': '#EFF6FF',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-bright': '#16A34A',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#166534',
+        'warning': '#B45309',
+        'warning-bright': '#F59E0B',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#92400E',
+        'light-primary': '#004AC6',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#2563EB',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#475569',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E2E8F0',
+        'light-on-secondary-container': '#1E293B',
+        'light-error': '#DC2626',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#991B1B',
+        'light-background': '#F5F7FA',
+        'light-on-background': '#0F172A',
+        'light-surface': '#F5F7FA',
+        'light-surface-dim': '#E2E8F0',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8FAFC',
+        'light-surface-container': '#F1F5F9',
+        'light-surface-container-high': '#E2E8F0',
+        'light-surface-container-highest': '#CBD5E1',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#F1F5F9',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#64748B',
+        'light-outline-variant': '#E2E8F0',
+        'light-inverse-surface': '#0F172A',
+        'light-inverse-on-surface': '#F8FAFC',
+        'light-inverse-primary': '#93C5FD',
+        'light-shadow': '#0F172A',
+        'light-scrim': '#0F172A',
+        'dark-primary': '#93C5FD',
+        'dark-on-primary': '#002A78',
+        'dark-primary-container': '#2563EB',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#94A3B8',
+        'dark-on-secondary': '#0B1220',
+        'dark-secondary-container': '#1E293B',
+        'dark-on-secondary-container': '#E2E8F0',
+        'dark-error': '#FCA5A5',
+        'dark-on-error': '#7F1D1D',
+        'dark-error-container': '#991B1B',
+        'dark-on-error-container': '#FEE2E2',
+        'dark-background': '#0B1220',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#0B1220',
+        'dark-surface-dim': '#060A12',
+        'dark-surface-bright': '#1E293B',
+        'dark-surface-container-lowest': '#151E2E',
+        'dark-surface-container-low': '#151E2E',
+        'dark-surface-container': '#1E293B',
+        'dark-surface-container-high': '#334155',
+        'dark-surface-container-highest': '#475569',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-variant': '#1E293B',
+        'dark-on-surface-variant': '#CBD5E1',
+        'dark-outline': '#94A3B8',
+        'dark-outline-variant': '#334155',
+        'dark-inverse-surface': '#F8FAFC',
+        'dark-inverse-on-surface': '#0B1220',
+        'dark-inverse-primary': '#2563EB',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <aside class="w-60 shrink-0 min-h-[1024px] bg-light-surface-container-lowest border-r border-light-outline-variant hidden lg:flex flex-col justify-between sticky top-0 self-start" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div>
+        <div class="h-16 px-5 flex items-center gap-2.5 border-b border-light-outline-variant">
+          <div class="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">water_drop</span>
+          </div>
+          <div class="leading-tight">
+            <span data-design-text-token="title-md" class="block font-title text-title-md text-light-on-surface">MorningPail</span>
+            <span data-design-text-token="label-sm" class="block font-label text-label-sm text-light-on-surface-variant">Operations CRM</span>
+          </div>
+        </div>
+        <nav aria-label="Main navigation" class="p-3 space-y-1">
+          <a href="../dashboard/Dashboard.html" class="flex items-center gap-3 px-3 py-2.5 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Dashboard</span>
+          </a>
+          <a href="../riders-list/RidersList.html" class="flex items-center gap-3 px-3 py-2.5 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">two_wheeler</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Riders</span>
+          </a>
+          <a href="../customers-list/CustomersList.html" class="flex items-center gap-3 px-3 py-2.5 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">group</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Customers</span>
+          </a>
+          <a href="../products/Products.html" class="flex items-center gap-3 px-3 py-2.5 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">inventory_2</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Products</span>
+          </a>
+          <a href="../offers/Offers.html" aria-current="page" class="flex items-center gap-3 px-3 py-2.5 rounded bg-fresh-blue-soft text-light-primary">
+            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">local_offer</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Offers</span>
+          </a>
+          <a href="../payments/Payments.html" class="flex items-center gap-3 px-3 py-2.5 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">payments</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Payments</span>
+          </a>
+          <a href="../support/Support.html" class="flex items-center gap-3 px-3 py-2.5 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">support_agent</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Support</span>
+          </a>
+          <a href="../configure/Configure.html" class="flex items-center gap-3 px-3 py-2.5 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">settings</span>
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Configure</span>
+          </a>
+        </nav>
+      </div>
+      <div class="p-3 border-t border-light-outline-variant">
+        <a href="../login/Login.html" class="flex items-center gap-3 px-3 py-2.5 rounded text-light-on-surface-variant hover:bg-light-error-container hover:text-light-on-error-container">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">logout</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Logout</span>
+        </a>
+      </div>
+    </aside>
+
+    <div class="flex-1 min-w-0 flex flex-col">
+      <header class="h-16 bg-light-surface-container-lowest border-b border-light-outline-variant px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20">
+        <div class="flex items-center gap-3">
+          <a href="../offers/Offers.html" aria-label="Back to Offers" class="inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">arrow_back</span>
+          </a>
+          <h1 id="offer-page-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Offer Page</h1>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="hidden md:inline-flex items-center gap-1 p-1 rounded bg-light-surface-container">
+            <button type="button" data-variant="percent" class="var-tab px-2.5 py-1 rounded bg-light-surface-container-lowest text-light-primary shadow-sm font-label text-label-sm">Percentage</button>
+            <button type="button" data-variant="flat" class="var-tab px-2.5 py-1 rounded text-light-on-surface-variant font-label text-label-sm">Flat</button>
+            <button type="button" data-variant="trial" class="var-tab px-2.5 py-1 rounded text-light-on-surface-variant font-label text-label-sm">Trial</button>
+          </div>
+          <a href="../offers/Offers.html" class="px-4 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg">Cancel</a>
+          <button type="button" class="px-4 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-label-lg">Save offer</button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-4 sm:p-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div class="lg:col-span-7 space-y-6">
+            <!-- Card: Offer details -->
+            <section class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-5 shadow-sm space-y-4">
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Offer details</h2>
+              <div>
+                <label for="off-name" class="block font-label text-label-md text-light-on-surface mb-1.5">Name</label>
+                <input id="off-name" type="text" value="5% Wallet Recharge Bonus" class="w-full px-3.5 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+              </div>
+              <div>
+                <label for="off-desc" class="block font-label text-label-md text-light-on-surface mb-1.5">Description shown in the app</label>
+                <input id="off-desc" type="text" value="5% bonus credit on recharge of ₹2,000+ (up to ₹200)" class="w-full px-3.5 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+              </div>
+              <div>
+                <label for="off-type" class="block font-label text-label-md text-light-on-surface mb-1.5">Offer type</label>
+                <select id="off-type" class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+                  <option value="recharge" selected>Recharge bonus</option>
+                  <option value="subscription">Subscription discount</option>
+                  <option value="trial">Trial price</option>
+                  <option value="freedays">Free days</option>
+                </select>
+              </div>
+            </section>
+
+            <!-- Card: Discount -->
+            <section class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-5 shadow-sm space-y-4">
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Discount</h2>
+
+              <!-- Percentage / Flat fields -->
+              <div id="discount-std-panel" class="space-y-4">
+                <div>
+                  <span class="block font-label text-label-md text-light-on-surface mb-1.5">Discount mode</span>
+                  <div class="grid grid-cols-2 gap-1.5 p-1 rounded bg-light-surface-container max-w-xs">
+                    <button id="seg-pct" type="button" class="py-1.5 px-3 rounded bg-light-surface-container-lowest text-light-primary shadow-sm font-label text-label-md">Percentage</button>
+                    <button id="seg-flat" type="button" class="py-1.5 px-3 rounded text-light-on-surface-variant font-label text-label-md">Flat amount (₹)</button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label id="val-lbl" for="off-val" class="block font-label text-label-md text-light-on-surface mb-1.5">Value (%)</label>
+                    <div class="relative">
+                      <input id="off-val" type="number" value="5" class="w-full px-3.5 py-2 pr-8 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md tabular-nums focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+                      <span id="val-suffix" class="absolute right-3 top-2.5 font-label text-label-md text-light-on-surface-variant">%</span>
+                    </div>
+                  </div>
+                  <div id="max-disc-wrap">
+                    <label for="off-max" class="block font-label text-label-md text-light-on-surface mb-1.5">Maximum discount (₹)</label>
+                    <input id="off-max" type="number" value="200" class="w-full px-3.5 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md tabular-nums focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+                  </div>
+                  <div>
+                    <label for="off-min" class="block font-label text-label-md text-light-on-surface mb-1.5">Minimum amount (₹)</label>
+                    <input id="off-min" type="number" value="2000" class="w-full px-3.5 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md tabular-nums focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+                  </div>
+                </div>
+              </div>
+
+              <!-- Trial price fields -->
+              <div id="discount-trial-panel" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label for="trial-days" class="block font-label text-label-md text-light-on-surface mb-1.5">Number of days</label>
+                  <input id="trial-days" type="number" value="7" class="w-full px-3.5 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md tabular-nums focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+                </div>
+                <div>
+                  <label for="trial-price" class="block font-label text-label-md text-light-on-surface mb-1.5">Price per delivery (₹)</label>
+                  <input id="trial-price" type="number" value="1" class="w-full px-3.5 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md tabular-nums focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+                </div>
+              </div>
+
+              <!-- Free days fields -->
+              <div id="discount-free-panel" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label for="free-days" class="block font-label text-label-md text-light-on-surface mb-1.5">Free days</label>
+                  <input id="free-days" type="number" value="2" class="w-full px-3.5 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md tabular-nums focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+                </div>
+                <div>
+                  <label for="free-plan-days" class="block font-label text-label-md text-light-on-surface mb-1.5">On plans of (days)</label>
+                  <input id="free-plan-days" type="number" value="30" class="w-full px-3.5 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md tabular-nums focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+                </div>
+              </div>
+            </section>
+
+            <!-- Card: Eligibility and limits -->
+            <section class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-5 shadow-sm space-y-4">
+              <div class="flex items-center justify-between">
+                <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Eligibility and limits</h2>
+                <span class="px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">Active</span>
+              </div>
+
+              <div>
+                <label for="off-elig" class="block font-label text-label-md text-light-on-surface mb-1.5">Eligibility</label>
+                <select id="off-elig" class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+                  <option selected>All customers</option>
+                  <option>New customers only</option>
+                  <option>Existing customers only</option>
+                </select>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label for="off-start" class="block font-label text-label-md text-light-on-surface mb-1.5">Start date &amp; time</label>
+                  <input id="off-start" type="datetime-local" value="2026-12-01T00:00" class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+                </div>
+                <div>
+                  <label for="off-end" class="block font-label text-label-md text-light-on-surface mb-1.5">End date &amp; time</label>
+                  <input id="off-end" type="datetime-local" value="2026-12-31T23:59" class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label for="off-per-limit" class="block font-label text-label-md text-light-on-surface mb-1.5">Per-customer usage limit</label>
+                  <input id="off-per-limit" type="number" value="1" class="w-full px-3.5 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md tabular-nums focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+                </div>
+                <div>
+                  <label for="off-tot-limit" class="block font-label text-label-md text-light-on-surface mb-1.5">Total usage limit (optional)</label>
+                  <input id="off-tot-limit" type="number" placeholder="Unlimited" value="1000" class="w-full px-3.5 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface font-body text-body-md tabular-nums focus:border-fresh-blue focus:ring-1 focus:ring-fresh-blue">
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between pt-2 border-t border-light-outline-variant">
+                <span class="font-label text-label-md text-light-on-surface">Active</span>
+                <label class="relative inline-flex items-center cursor-pointer">
+                  <input type="checkbox" checked aria-label="Active offer" class="sr-only peer">
+                  <div class="w-10 h-5 bg-light-surface-container-high rounded-full peer peer-checked:bg-success after:content-[&#39;&#39;] after:absolute after:top-[2px] after:left-[2px] after:bg-light-surface-container-lowest after:rounded-full after:h-4 after:w-4 after:transition-transform peer-checked:after:translate-x-5"></div>
+                </label>
+              </div>
+            </section>
+          </div>
+
+          <!-- Right Column: Customer Preview + Usage (Edit Mode) -->
+          <div class="lg:col-span-5 space-y-6">
+            <section class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-5 shadow-sm space-y-4">
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Customer preview</h2>
+
+              <div>
+                <span class="block font-label text-label-sm text-light-on-surface-variant mb-1.5">App Home Banner</span>
+                <div class="rounded-md bg-success-container text-on-success-container p-3.5 space-y-0.5">
+                  <span class="font-label text-label-sm uppercase">Offer</span>
+                  <p id="prev-banner" class="font-title text-title-md">5% bonus on ₹2,000+ (up to ₹200)</p>
+                </div>
+              </div>
+
+              <div>
+                <span class="block font-label text-label-sm text-light-on-surface-variant mb-1.5">Cart Nudge</span>
+                <div class="bg-fresh-blue-soft border border-fresh-blue/30 rounded-md p-3 flex items-center gap-2.5">
+                  <span class="material-symbols-outlined text-light-primary text-[20px] shrink-0" aria-hidden="true">local_offer</span>
+                  <p id="prev-nudge" class="font-body text-body-sm text-light-on-surface">Add ₹320 more to get 5% bonus on ₹2,000+ (up to ₹200)</p>
+                </div>
+              </div>
+
+              <div>
+                <span class="block font-label text-label-sm text-light-on-surface-variant mb-1.5">Wallet Statement Line</span>
+                <div class="p-3 rounded border border-light-outline-variant flex items-center justify-between">
+                  <div>
+                    <p id="prev-stmt" class="font-body text-body-sm font-medium">5% bonus on ₹2,000+ (up to ₹200)</p>
+                    <p class="font-body text-body-sm text-light-on-surface-variant">Offer credit • 08 Dec, 7:45 PM</p>
+                  </div>
+                  <span id="prev-stmt-amt" class="font-label text-label-lg text-success tabular-nums">+₹100</span>
+                </div>
+              </div>
+            </section>
+
+            <!-- Usage Card (Edit Mode) -->
+            <section class="bg-light-surface-container-lowest rounded-md border border-light-outline-variant p-5 shadow-sm space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-light-on-surface">Usage</h2>
+                <span class="font-body text-body-sm text-light-on-surface-variant">Edit mode</span>
+              </div>
+              <div class="grid grid-cols-2 gap-4">
+                <div class="p-3.5 rounded bg-light-surface-container-low">
+                  <span class="block font-body text-body-sm text-light-on-surface-variant">Times used</span>
+                  <span class="block font-headline text-headline-md text-light-on-surface tabular-nums mt-1">184</span>
+                </div>
+                <div class="p-3.5 rounded bg-light-surface-container-low">
+                  <span class="block font-body text-body-sm text-light-on-surface-variant">Total discount given</span>
+                  <span class="block font-headline text-headline-md text-light-on-surface tabular-nums mt-1">₹14,720</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const offType = document.getElementById('off-type');
+      const stdPanel = document.getElementById('discount-std-panel');
+      const trialPanel = document.getElementById('discount-trial-panel');
+      const freePanel = document.getElementById('discount-free-panel');
+      const segPct = document.getElementById('seg-pct');
+      const segFlat = document.getElementById('seg-flat');
+      const maxWrap = document.getElementById('max-disc-wrap');
+      const valLbl = document.getElementById('val-lbl');
+      const valSuffix = document.getElementById('val-suffix');
+      const offVal = document.getElementById('off-val');
+      const prevBanner = document.getElementById('prev-banner');
+      const prevNudge = document.getElementById('prev-nudge');
+      const prevStmt = document.getElementById('prev-stmt');
+      const prevStmtAmt = document.getElementById('prev-stmt-amt');
+
+      function setVariant(v) {
+        document.querySelectorAll('.var-tab').forEach((b) => {
+          b.className = b.dataset.variant === v
+            ? 'var-tab px-2.5 py-1 rounded bg-light-surface-container-lowest text-light-primary shadow-sm font-label text-label-sm'
+            : 'var-tab px-2.5 py-1 rounded text-light-on-surface-variant font-label text-label-sm';
+        });
+        if (v === 'percent') {
+          offType.value = 'recharge';
+          stdPanel.classList.remove('hidden');
+          trialPanel.classList.add('hidden');
+          freePanel.classList.add('hidden');
+          segPct.className = 'py-1.5 px-3 rounded bg-light-surface-container-lowest text-light-primary shadow-sm font-label text-label-md';
+          segFlat.className = 'py-1.5 px-3 rounded text-light-on-surface-variant font-label text-label-md';
+          maxWrap.classList.remove('hidden');
+          valLbl.textContent = 'Value (%)';
+          valSuffix.textContent = '%';
+          offVal.value = '5';
+          prevBanner.textContent = '5% bonus on ₹2,000+ (up to ₹200)';
+          prevNudge.textContent = 'Add ₹320 more to get 5% bonus on ₹2,000+ (up to ₹200)';
+          prevStmt.textContent = '5% bonus on ₹2,000+ (up to ₹200)';
+          prevStmtAmt.textContent = '+₹100';
+        } else if (v === 'flat') {
+          offType.value = 'recharge';
+          stdPanel.classList.remove('hidden');
+          trialPanel.classList.add('hidden');
+          freePanel.classList.add('hidden');
+          segFlat.className = 'py-1.5 px-3 rounded bg-light-surface-container-lowest text-light-primary shadow-sm font-label text-label-md';
+          segPct.className = 'py-1.5 px-3 rounded text-light-on-surface-variant font-label text-label-md';
+          maxWrap.classList.add('hidden');
+          valLbl.textContent = 'Value (₹)';
+          valSuffix.textContent = '₹';
+          offVal.value = '100';
+          prevBanner.textContent = '₹100 bonus on ₹2,000+';
+          prevNudge.textContent = 'Add ₹320 more to get ₹100 bonus on ₹2,000+';
+          prevStmt.textContent = '₹100 bonus on ₹2,000+';
+          prevStmtAmt.textContent = '+₹100';
+        } else {
+          offType.value = 'trial';
+          stdPanel.classList.add('hidden');
+          trialPanel.classList.remove('hidden');
+          freePanel.classList.add('hidden');
+          prevBanner.textContent = 'First 7 days of milk at ₹1/delivery';
+          prevNudge.textContent = 'Trial price: ₹1/delivery for 7 days';
+          prevStmt.textContent = '7-day trial price applied';
+          prevStmtAmt.textContent = '-₹413';
+        }
+      }
+
+      document.querySelectorAll('.var-tab').forEach((b) => b.addEventListener('click', () => setVariant(b.dataset.variant)));
+      segPct.addEventListener('click', () => setVariant('percent'));
+      segFlat.addEventListener('click', () => setVariant('flat'));
+      offType.addEventListener('change', () => {
+        if (offType.value === 'trial') setVariant('trial');
+        else if (offType.value === 'freedays') {
+          stdPanel.classList.add('hidden');
+          trialPanel.classList.add('hidden');
+          freePanel.classList.remove('hidden');
+        } else setVariant('percent');
+      });
+    })();
+  </script>
+
+
+</body></html>
