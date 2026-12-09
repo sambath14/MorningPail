@@ -113,53 +113,77 @@ export const useOfflineSync = (
   const [lastRejection, setLastRejection] = useState<string | null>(null);
 
   const syncingRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const submitFnRef = useRef(submitFn);
+  const onRejectedRef = useRef(onRejected);
+  const onSyncedRef = useRef(onSynced);
+
+  submitFnRef.current = submitFn;
+  onRejectedRef.current = onRejected;
+  onSyncedRef.current = onSynced;
 
   const refreshPendingCount = useCallback(() => {
-    setPendingCount(getPendingOfflineActions().length);
+    if (isMountedRef.current) {
+      setPendingCount(getPendingOfflineActions().length);
+    }
   }, []);
 
   const runSync = useCallback(async () => {
     const pending = getPendingOfflineActions();
-    setPendingCount(pending.length);
+    if (isMountedRef.current) {
+      setPendingCount(pending.length);
+    }
     if (pending.length === 0 || syncingRef.current) {
       return;
     }
 
     syncingRef.current = true;
-    setIsSyncing(true);
-    setUploadingIndex(1);
-    setUploadingTotal(pending.length);
+    if (isMountedRef.current) {
+      setIsSyncing(true);
+      setUploadingIndex(1);
+      setUploadingTotal(pending.length);
+    }
 
     try {
       const result = await syncOfflineQueue(
-        submitFn,
+        submitFnRef.current,
         (current, total) => {
-          setUploadingIndex(current);
-          setUploadingTotal(total);
+          if (isMountedRef.current) {
+            setUploadingIndex(current);
+            setUploadingTotal(total);
+          }
         },
         (action, reason) => {
-          setLastRejection(reason);
-          onRejected?.(action, reason);
+          if (isMountedRef.current) {
+            setLastRejection(reason);
+          }
+          onRejectedRef.current?.(action, reason);
         },
       );
       if (result.syncedCount > 0) {
-        onSynced?.();
+        onSyncedRef.current?.();
       }
     } finally {
       syncingRef.current = false;
-      setIsSyncing(false);
-      setUploadingIndex(0);
-      setUploadingTotal(0);
-      setPendingCount(getPendingOfflineActions().length);
+      if (isMountedRef.current) {
+        setIsSyncing(false);
+        setUploadingIndex(0);
+        setUploadingTotal(0);
+        setPendingCount(getPendingOfflineActions().length);
+      }
     }
-  }, [onRejected, onSynced, submitFn]);
+  }, []);
 
   useEffect(() => {
+    isMountedRef.current = true;
+
     const unsubscribeNet = NetInfo.addEventListener(state => {
       const connected = Boolean(
         state.isConnected && state.isInternetReachable !== false,
       );
-      setIsOnline(connected);
+      if (isMountedRef.current) {
+        setIsOnline(connected);
+      }
       if (connected) {
         runSync();
       }
@@ -174,13 +198,16 @@ export const useOfflineSync = (
 
     const interval = setInterval(() => {
       const pending = getPendingOfflineActions();
-      setPendingCount(pending.length);
+      if (isMountedRef.current) {
+        setPendingCount(pending.length);
+      }
       if (pending.length > 0) {
         runSync();
       }
     }, 30000);
 
     return () => {
+      isMountedRef.current = false;
       unsubscribeNet();
       appStateSub.remove();
       clearInterval(interval);

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { extractErrorMessage, getList } from '../../../ApiClient/ApiClient';
@@ -15,24 +15,37 @@ const Notifications: React.FC = () => {
   const [items, setItems] = useState<NotificationItem[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const isMountedRef = useRef(true);
 
   const loadNotifications = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    if (isMountedRef.current) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const res = await getList<NotificationItem>(
         ENDPOINTS.CUSTOMER_NOTIFICATIONS,
       );
-      setItems(res.items);
+      if (isMountedRef.current) {
+        setItems(res.items);
+      }
     } catch (err) {
-      setError(extractErrorMessage(err));
+      if (isMountedRef.current) {
+        setError(extractErrorMessage(err));
+      }
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
+    isMountedRef.current = true;
     loadNotifications();
+    return () => {
+      isMountedRef.current = false;
+    };
   }, [loadNotifications]);
 
   if (loading && items === null) {

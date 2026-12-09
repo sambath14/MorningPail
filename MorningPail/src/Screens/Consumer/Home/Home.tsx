@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
   RefreshControl,
@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
@@ -48,18 +48,27 @@ const Home: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [isOnline, setIsOnline] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
+    isMountedRef.current = true;
     const unsub = NetInfo.addEventListener(state => {
-      setIsOnline(
-        Boolean(state.isConnected && state.isInternetReachable !== false),
-      );
+      if (isMountedRef.current) {
+        setIsOnline(
+          Boolean(state.isConnected && state.isInternetReachable !== false),
+        );
+      }
     });
-    return () => unsub();
+    return () => {
+      isMountedRef.current = false;
+      unsub();
+    };
   }, []);
 
   const loadHomeData = useCallback(async () => {
-    setError(null);
+    if (isMountedRef.current) {
+      setError(null);
+    }
     try {
       const [prodRes, offersRes, streakRes, walletRes, settingsRes] =
         await Promise.allSettled([
@@ -69,6 +78,10 @@ const Home: React.FC = () => {
           get<WalletResponse>(ENDPOINTS.CUSTOMER_WALLET),
           get<AppSettings>(ENDPOINTS.SETTINGS),
         ]);
+
+      if (!isMountedRef.current) {
+        return;
+      }
 
       if (prodRes.status === 'rejected') {
         setError(extractErrorMessage(prodRes.reason));
@@ -94,17 +107,19 @@ const Home: React.FC = () => {
         setSettings(settingsRes.value ?? null);
       }
     } catch (err) {
-      setError(extractErrorMessage(err));
+      if (isMountedRef.current) {
+        setError(extractErrorMessage(err));
+      }
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadHomeData();
-    }, [loadHomeData]),
-  );
+  useEffect(() => {
+    loadHomeData();
+  }, [loadHomeData]);
 
   const onRefresh = async () => {
     setRefreshing(true);

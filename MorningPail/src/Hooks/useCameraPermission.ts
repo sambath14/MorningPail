@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, PermissionsAndroid, Platform } from 'react-native';
 
 export type CameraPermissionStatus =
@@ -9,6 +9,14 @@ export type CameraPermissionStatus =
 
 export const useCameraPermission = () => {
   const [status, setStatus] = useState<CameraPermissionStatus>('undetermined');
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const checkPermission = useCallback(async (): Promise<boolean> => {
     if (Platform.OS !== 'android') {
@@ -18,7 +26,7 @@ export const useCameraPermission = () => {
       const granted = await PermissionsAndroid.check(
         PermissionsAndroid.PERMISSIONS.CAMERA,
       );
-      if (granted) {
+      if (granted && isMountedRef.current) {
         setStatus('granted');
       }
       return granted;
@@ -33,7 +41,9 @@ export const useCameraPermission = () => {
 
   const request = useCallback(async (): Promise<CameraPermissionStatus> => {
     if (Platform.OS !== 'android') {
-      setStatus('granted');
+      if (isMountedRef.current) {
+        setStatus('granted');
+      }
       return 'granted';
     }
 
@@ -42,17 +52,25 @@ export const useCameraPermission = () => {
         PermissionsAndroid.PERMISSIONS.CAMERA,
       );
       if (result === PermissionsAndroid.RESULTS.GRANTED) {
-        setStatus('granted');
+        if (isMountedRef.current) {
+          setStatus('granted');
+        }
         return 'granted';
       }
       if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) {
-        setStatus('blocked');
+        if (isMountedRef.current) {
+          setStatus('blocked');
+        }
         return 'blocked';
       }
-      setStatus('denied');
+      if (isMountedRef.current) {
+        setStatus('denied');
+      }
       return 'denied';
     } catch {
-      setStatus('denied');
+      if (isMountedRef.current) {
+        setStatus('denied');
+      }
       return 'denied';
     }
   }, []);
@@ -61,5 +79,8 @@ export const useCameraPermission = () => {
     Linking.openSettings().catch(() => {});
   }, []);
 
-  return { status, request, openSettings };
+  return useMemo(
+    () => ({ status, request, openSettings }),
+    [status, request, openSettings],
+  );
 };

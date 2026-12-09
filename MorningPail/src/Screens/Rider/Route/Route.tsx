@@ -49,6 +49,7 @@ const Route: React.FC = () => {
     () => !MMKVStorage.getBoolean(LOCATION_PROMPTED_KEY),
   );
   const locationPerm = useLocationPermission();
+  const isMountedRef = React.useRef(true);
   const [gpsOff, setGpsOff] = useState<boolean>(false);
   const [routeData, setRouteData] = useState<RiderRouteResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -109,7 +110,9 @@ const Route: React.FC = () => {
   }, []);
 
   const loadRoute = useCallback(async () => {
-    setError(null);
+    if (isMountedRef.current) {
+      setError(null);
+    }
     await syncTimeOffset();
     try {
       const data = await get<RiderRouteResponse>(ENDPOINTS.RIDER_ROUTE);
@@ -117,11 +120,17 @@ const Route: React.FC = () => {
         const offset = new Date(data.serverTime).getTime() - Date.now();
         Storage.setServerTimeOffset(offset);
       }
-      setRouteData(data);
+      if (isMountedRef.current) {
+        setRouteData(data);
+      }
     } catch (err) {
-      setError(extractErrorMessage(err));
+      if (isMountedRef.current) {
+        setError(extractErrorMessage(err));
+      }
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
   }, [syncTimeOffset]);
 
@@ -135,26 +144,22 @@ const Route: React.FC = () => {
     refreshPendingCount,
   } = useOfflineSync(submitQueuedAction, handleRejected, loadRoute);
 
-  const checkLocationStatus = useCallback(async () => {
-    const pos = await locationPerm.getCurrentPosition();
-    setGpsOff(pos === null && locationPerm.status === 'gps_off');
-  }, [locationPerm]);
+  useEffect(() => {
+    isMountedRef.current = true;
+    if (!showPermissionScreen) {
+      loadRoute();
+    }
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, [loadRoute, showPermissionScreen]);
 
   useFocusEffect(
     useCallback(() => {
       const pending = getPendingOfflineActions();
       refreshPendingCount();
       setQueuedStopIds(new Set(pending.map(p => p.stopId)));
-      if (!showPermissionScreen) {
-        checkLocationStatus();
-        loadRoute();
-      }
-    }, [
-      checkLocationStatus,
-      loadRoute,
-      refreshPendingCount,
-      showPermissionScreen,
-    ]),
+    }, [refreshPendingCount]),
   );
 
   useEffect(() => {

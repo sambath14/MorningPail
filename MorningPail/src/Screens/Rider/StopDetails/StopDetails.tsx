@@ -53,32 +53,46 @@ const StopDetails: React.FC = () => {
     gpsTime?: string;
   }>({});
   const actionLockRef = useRef(false);
+  const isMountedRef = useRef(true);
 
   const loadStop = useCallback(async () => {
     if (!stopId) {
-      setError('Missing stop ID');
-      setLoading(false);
+      if (isMountedRef.current) {
+        setError('Missing stop ID');
+        setLoading(false);
+      }
       return;
     }
-    setLoading(true);
-    setError(null);
+    if (isMountedRef.current) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const data = await get<RiderRouteResponse>(ENDPOINTS.RIDER_ROUTE);
       const found = (data?.stops ?? []).find(s => s.stopId === stopId) ?? null;
+      if (!isMountedRef.current) {
+        return;
+      }
       if (!found) {
         setError('Stop not found in today’s route');
       } else {
         setStop(found);
       }
     } catch (err) {
-      setError(extractErrorMessage(err));
+      if (isMountedRef.current) {
+        setError(extractErrorMessage(err));
+      }
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
   }, [stopId]);
 
   const captureLocationSafely = useCallback(async () => {
-    setLocating(true);
+    if (isMountedRef.current) {
+      setLocating(true);
+    }
     try {
       const pos = await locationPerm.getCurrentPosition();
       if (pos) {
@@ -87,20 +101,26 @@ const StopDetails: React.FC = () => {
           lng: pos.lng,
           gpsTime: new Date(pos.timestamp).toISOString(),
         };
-        setCoordsCache(captured);
+        if (isMountedRef.current) {
+          setCoordsCache(captured);
+        }
         return captured;
       }
       return coordsCache;
     } finally {
-      setLocating(false);
+      if (isMountedRef.current) {
+        setLocating(false);
+      }
     }
   }, [coordsCache, locationPerm]);
 
   useEffect(() => {
+    isMountedRef.current = true;
     loadStop();
-    captureLocationSafely();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, [loadStop]);
 
   const handleDelivered = async () => {
     if (actionLockRef.current || capturing || !stopId) {

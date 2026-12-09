@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   ScrollView,
@@ -8,7 +8,6 @@ import {
 } from 'react-native';
 import {
   RouteProp,
-  useFocusEffect,
   useNavigation,
   useRoute,
 } from '@react-navigation/native';
@@ -39,32 +38,45 @@ const SubscriptionDetails: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cancelModal, setCancelModal] = useState(false);
+  const isMountedRef = useRef(true);
 
   const loadSubscription = useCallback(async () => {
     if (!subscriptionId) {
-      setError('Missing subscription ID');
-      setLoading(false);
+      if (isMountedRef.current) {
+        setError('Missing subscription ID');
+        setLoading(false);
+      }
       return;
     }
-    setLoading(true);
-    setError(null);
+    if (isMountedRef.current) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const data = await get<Subscription>(
         ENDPOINTS.CUSTOMER_SUBSCRIPTION_BY_ID(subscriptionId),
       );
-      setSubscription(data);
+      if (isMountedRef.current) {
+        setSubscription(data);
+      }
     } catch (err) {
-      setError(extractErrorMessage(err));
+      if (isMountedRef.current) {
+        setError(extractErrorMessage(err));
+      }
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
   }, [subscriptionId]);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadSubscription();
-    }, [loadSubscription]),
-  );
+  useEffect(() => {
+    isMountedRef.current = true;
+    loadSubscription();
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, [loadSubscription]);
 
   const handleCancelSubscription = async () => {
     setCancelModal(false);

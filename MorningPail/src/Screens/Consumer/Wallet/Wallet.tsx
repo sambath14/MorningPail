@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -6,7 +6,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import NetInfo from '@react-native-community/netinfo';
 import Icon from '../../../Components/Icon/Icon';
@@ -68,24 +67,37 @@ const Wallet: React.FC = () => {
     title: '',
     message: '',
   });
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
+    isMountedRef.current = true;
     const unsub = NetInfo.addEventListener(state => {
-      setIsOnline(
-        Boolean(state.isConnected && state.isInternetReachable !== false),
-      );
+      if (isMountedRef.current) {
+        setIsOnline(
+          Boolean(state.isConnected && state.isInternetReachable !== false),
+        );
+      }
     });
-    return () => unsub();
+    return () => {
+      isMountedRef.current = false;
+      unsub();
+    };
   }, []);
 
   const loadWallet = useCallback(async () => {
-    setError(null);
+    if (isMountedRef.current) {
+      setError(null);
+    }
     try {
       const [walletRes, ledgerRes, offersRes] = await Promise.allSettled([
         get<WalletResponse>(ENDPOINTS.CUSTOMER_WALLET),
         getList<WalletLedgerItem>(ENDPOINTS.CUSTOMER_WALLET_LEDGER),
         get<HomeOffer[]>(ENDPOINTS.OFFERS),
       ]);
+
+      if (!isMountedRef.current) {
+        return;
+      }
 
       if (walletRes.status === 'rejected') {
         setError(extractErrorMessage(walletRes.reason));
@@ -105,17 +117,19 @@ const Wallet: React.FC = () => {
         setOfferBanner(rechargeOffer ?? null);
       }
     } catch (err) {
-      setError(extractErrorMessage(err));
+      if (isMountedRef.current) {
+        setError(extractErrorMessage(err));
+      }
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadWallet();
-    }, [loadWallet]),
-  );
+  useEffect(() => {
+    loadWallet();
+  }, [loadWallet]);
 
   const numericAmount = Number(amount) || 0;
   const amountPaise = numericAmount * 100;

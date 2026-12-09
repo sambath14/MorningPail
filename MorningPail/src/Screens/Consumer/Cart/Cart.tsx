@@ -78,14 +78,21 @@ const Cart: React.FC = () => {
   });
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
 
   useEffect(() => {
+    isMountedRef.current = true;
     const unsub = NetInfo.addEventListener(state => {
-      setIsOnline(
-        Boolean(state.isConnected && state.isInternetReachable !== false),
-      );
+      if (isMountedRef.current) {
+        setIsOnline(
+          Boolean(state.isConnected && state.isInternetReachable !== false),
+        );
+      }
     });
-    return () => unsub();
+    return () => {
+      isMountedRef.current = false;
+      unsub();
+    };
   }, []);
 
   const buildLinesPayload = useCallback(
@@ -150,11 +157,15 @@ const Cart: React.FC = () => {
 
   const fetchPreview = useCallback(async () => {
     if (items.length === 0 || !isOnline) {
-      setServerPreview(null);
+      if (isMountedRef.current) {
+        setServerPreview(null);
+      }
       return;
     }
-    setPreviewLoading(true);
-    setPreviewError(null);
+    if (isMountedRef.current) {
+      setPreviewLoading(true);
+      setPreviewError(null);
+    }
     try {
       const payload: CartPreviewRequest = {
         lines: buildLinesPayload(),
@@ -164,11 +175,17 @@ const Cart: React.FC = () => {
         ENDPOINTS.CART_PREVIEW,
         payload,
       );
-      setServerPreview(preview);
+      if (isMountedRef.current) {
+        setServerPreview(preview);
+      }
     } catch (err) {
-      setPreviewError(extractErrorMessage(err));
+      if (isMountedRef.current) {
+        setPreviewError(extractErrorMessage(err));
+      }
     } finally {
-      setPreviewLoading(false);
+      if (isMountedRef.current) {
+        setPreviewLoading(false);
+      }
     }
   }, [buildLinesPayload, isOnline, items.length, offerCode]);
 
@@ -195,6 +212,9 @@ const Cart: React.FC = () => {
       const res = await get<CheckoutStatusResponse>(
         ENDPOINTS.CHECKOUT_STATUS(pending.paymentId),
       );
+      if (!isMountedRef.current) {
+        return;
+      }
       if (res?.status === 'paid') {
         Storage.clearPendingCheckout();
         dispatch(clearCart());

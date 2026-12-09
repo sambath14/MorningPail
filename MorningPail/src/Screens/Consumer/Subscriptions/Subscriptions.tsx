@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { extractErrorMessage, get } from '../../../ApiClient/ApiClient';
@@ -30,16 +30,23 @@ const Subscriptions: React.FC = () => {
   const [calendar, setCalendar] = useState<CalendarResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const isMountedRef = useRef(true);
 
   const loadSubscriptions = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    if (isMountedRef.current) {
+      setLoading(true);
+      setError(null);
+    }
     const month = new Date().toISOString().slice(0, 7);
     try {
       const [subsRes, calRes] = await Promise.allSettled([
         get<Subscription[]>(ENDPOINTS.CUSTOMER_SUBSCRIPTIONS),
         get<CalendarResponse>(ENDPOINTS.CUSTOMER_CALENDAR(month)),
       ]);
+
+      if (!isMountedRef.current) {
+        return;
+      }
 
       if (subsRes.status === 'rejected') {
         setError(extractErrorMessage(subsRes.reason));
@@ -51,17 +58,23 @@ const Subscriptions: React.FC = () => {
         setCalendar(calRes.value ?? null);
       }
     } catch (err) {
-      setError(extractErrorMessage(err));
+      if (isMountedRef.current) {
+        setError(extractErrorMessage(err));
+      }
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
   }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadSubscriptions();
-    }, [loadSubscriptions]),
-  );
+  useEffect(() => {
+    isMountedRef.current = true;
+    loadSubscriptions();
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, [loadSubscriptions]);
 
   if (loading && subscriptions === null) {
     return (

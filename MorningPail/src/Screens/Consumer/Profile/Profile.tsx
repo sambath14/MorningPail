@@ -1,6 +1,5 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDispatch, useSelector } from 'react-redux';
 import { extractErrorMessage, get, patch } from '../../../ApiClient/ApiClient';
@@ -32,30 +31,41 @@ const Profile: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const isMountedRef = useRef(true);
 
   const loadProfile = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    if (isMountedRef.current) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const profile = await get<UserProfile>(ENDPOINTS.CUSTOMER_PROFILE);
       dispatch(updateUser(profile));
-      setName(profile.name ?? '');
-      setAddress(profile.address ?? '');
-      setInstructions(profile.deliveryInstructions ?? '');
-      setLat(profile.lat);
-      setLng(profile.lng);
+      if (isMountedRef.current) {
+        setName(profile.name ?? '');
+        setAddress(profile.address ?? '');
+        setInstructions(profile.deliveryInstructions ?? '');
+        setLat(profile.lat);
+        setLng(profile.lng);
+      }
     } catch (err) {
-      setError(extractErrorMessage(err));
+      if (isMountedRef.current) {
+        setError(extractErrorMessage(err));
+      }
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) {
+        setLoading(false);
+      }
     }
   }, [dispatch]);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadProfile();
-    }, [loadProfile]),
-  );
+  useEffect(() => {
+    isMountedRef.current = true;
+    loadProfile();
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, [loadProfile]);
 
   const handlePinLocation = async () => {
     const pos = await locationPerm.getCurrentPosition();

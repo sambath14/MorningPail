@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, PermissionsAndroid, Platform } from 'react-native';
 import Geolocation from '@react-native-community/geolocation';
 
@@ -19,6 +19,22 @@ export interface CapturedPosition {
 export const useLocationPermission = () => {
   const [status, setStatus] =
     useState<LocationPermissionStatus>('undetermined');
+  const statusRef = useRef<LocationPermissionStatus>('undetermined');
+  const isMountedRef = useRef(true);
+
+  const updateStatus = useCallback((next: LocationPermissionStatus) => {
+    statusRef.current = next;
+    if (isMountedRef.current) {
+      setStatus(next);
+    }
+  }, []);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const checkPermission = useCallback(async (): Promise<boolean> => {
     if (Platform.OS !== 'android') {
@@ -32,14 +48,14 @@ export const useLocationPermission = () => {
         PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
       );
       const granted = fine || coarse;
-      if (granted) {
-        setStatus(prev => (prev === 'gps_off' ? 'gps_off' : 'granted'));
+      if (granted && statusRef.current === 'undetermined') {
+        updateStatus('granted');
       }
       return granted;
     } catch {
       return false;
     }
-  }, []);
+  }, [updateStatus]);
 
   useEffect(() => {
     checkPermission();
@@ -52,7 +68,7 @@ export const useLocationPermission = () => {
       } catch {
         // Ignore if unsupported
       }
-      setStatus('granted');
+      updateStatus('granted');
       return 'granted';
     }
 
@@ -71,7 +87,7 @@ export const useLocationPermission = () => {
         fine === PermissionsAndroid.RESULTS.GRANTED ||
         coarse === PermissionsAndroid.RESULTS.GRANTED
       ) {
-        setStatus('granted');
+        updateStatus('granted');
         return 'granted';
       }
 
@@ -79,17 +95,17 @@ export const useLocationPermission = () => {
         fine === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN ||
         coarse === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN
       ) {
-        setStatus('blocked');
+        updateStatus('blocked');
         return 'blocked';
       }
 
-      setStatus('denied');
+      updateStatus('denied');
       return 'denied';
     } catch {
-      setStatus('denied');
+      updateStatus('denied');
       return 'denied';
     }
-  }, []);
+  }, [updateStatus]);
 
   const openSettings = useCallback(() => {
     Linking.openSettings().catch(() => {});
@@ -138,27 +154,30 @@ export const useLocationPermission = () => {
 
         const first = await readPositionOnce(true);
         if (first.pos) {
-          setStatus('granted');
+          updateStatus('granted');
           return first.pos;
         }
 
         // Retry once at low accuracy
         const retry = await readPositionOnce(false);
         if (retry.pos) {
-          setStatus('granted');
+          updateStatus('granted');
           return retry.pos;
         }
 
         if (first.errorCode === 2 || retry.errorCode === 2) {
-          setStatus('gps_off');
+          updateStatus('gps_off');
         } else if (first.errorCode === 1 || retry.errorCode === 1) {
-          setStatus('denied');
+          updateStatus('denied');
         }
         return null;
       } catch {
         return null;
       }
-    }, [checkPermission, request]);
+    }, [checkPermission, request, updateStatus]);
 
-  return { status, request, openSettings, getCurrentPosition };
+  return useMemo(
+    () => ({ status, request, openSettings, getCurrentPosition }),
+    [status, request, openSettings, getCurrentPosition],
+  );
 };
