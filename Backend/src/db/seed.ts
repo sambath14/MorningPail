@@ -192,9 +192,18 @@ async function seed() {
       const delivDate = addDaysIST(today, -d);
       await client.query(
         `INSERT INTO deliveries (delivery_date, customer_id, rider_id, source_type, subscription_id, product_id, quantity, amount, status, delivered_at)
-         VALUES ($1, $2, $3, 'subscription', $4, $5, 1, 3200, 'delivered', now())
+         VALUES ($1, $2, $3, 'subscription', $4, $5, 1, 3200, 'delivered', $6::timestamptz)
          ON CONFLICT (delivery_date, source_type, subscription_id) DO NOTHING`,
-        [delivDate, customerIds[0], riderIds[0], subId, productIds[0]]
+        [delivDate, customerIds[0], riderIds[0], subId, productIds[0], `${delivDate}T06:45:00+05:30`]
+      );
+    }
+
+    const existingBottles = await client.query<{ count: string }>(`SELECT COUNT(*) AS count FROM bottle_returns`);
+    if (Number(existingBottles.rows[0].count) === 0 && customerIds.length > 0) {
+      await client.query(
+        `INSERT INTO bottle_returns (customer_id, bottle_count, notes, status)
+         VALUES ($1, 2, 'Left at front door', 'pending')`,
+        [customerIds[0]]
       );
     }
 

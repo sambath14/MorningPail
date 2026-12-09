@@ -109,6 +109,26 @@ async function migrate() {
       status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'resolved')),
       created_at TIMESTAMPTZ NOT NULL DEFAULT now()
     );
+
+    CREATE TABLE IF NOT EXISTS bottle_returns (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      customer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      bottle_count INTEGER NOT NULL CHECK (bottle_count >= 1),
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'picked_up', 'cancelled')),
+      rider_id UUID REFERENCES users(id),
+      notes TEXT,
+      requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      picked_up_at TIMESTAMPTZ
+    );
+
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS vehicle_number TEXT;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS zone TEXT;
+
+    INSERT INTO settings (key, value) VALUES
+      ('order_cutoff_ist', '20:00'),
+      ('rider_lockout_ist', '10:00'),
+      ('rider_start_time_ist', '05:00')
+    ON CONFLICT (key) DO NOTHING;
   `);
 
   console.log('Migrations completed successfully');

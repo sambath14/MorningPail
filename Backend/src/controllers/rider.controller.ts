@@ -91,3 +91,33 @@ export const tickJobs = asyncHandler(async (req: Request, res: Response) => {
   const result = await jobService.runDailyTickJob();
   sendSuccess(res, result, result.ran ? 'Daily tick executed' : 'Already executed today');
 });
+
+export const confirmBottlePickup = asyncHandler(async (req: Request, res: Response) => {
+  const data = await riderService.confirmBottlePickup(req.user!.id, req.params.stopId as string);
+  sendSuccess(res, data, 'Bottle pickup confirmed');
+});
+
+export const confirmBottlePickupById = asyncHandler(async (req: Request, res: Response) => {
+  const data = await riderService.confirmBottlePickupById(req.user!.id, req.params.id as string);
+  sendSuccess(res, data, 'Bottle pickup confirmed');
+});
+
+export const getProgress = asyncHandler(async (req: Request, res: Response) => {
+  const data = await riderService.getRiderProgress(req.user!.id);
+  sendSuccess(res, data, 'Rider progress fetched');
+});
+
+export const getProfile = asyncHandler(async (req: Request, res: Response) => {
+  const data = await riderService.getRiderProfile(req.user!.id);
+  sendSuccess(res, data, 'Rider profile fetched');
+});
+
+export const updateProfile = asyncHandler(async (req: Request, res: Response) => {
+  const { name, email, vehicleNumber } = req.body;
+  const data = await riderService.updateRiderProfile(req.user!.id, {
+    name,
+    email,
+    vehicleNumber,
+  });
+  sendSuccess(res, data, 'Rider profile updated');
+});

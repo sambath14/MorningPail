@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS users (
   assigned_rider_id UUID REFERENCES users(id),
   route_order INTEGER NOT NULL DEFAULT 0,
   assignment_locked BOOLEAN NOT NULL DEFAULT false,
+  vehicle_number TEXT,
+  zone TEXT,
   active BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (phone, role),
@@ -262,4 +264,15 @@ CREATE TABLE IF NOT EXISTS complaints (
   refund_amount_paise INTEGER,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   resolved_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS bottle_returns (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  customer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  bottle_count INTEGER NOT NULL CHECK (bottle_count >= 1),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'picked_up', 'cancelled')),
+  rider_id UUID REFERENCES users(id),
+  notes TEXT,
+  requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  picked_up_at TIMESTAMPTZ
 );

@@ -60,11 +60,14 @@ router.delete('/offers/:id', adminController.deleteOffer);
 
 // Payments & Settings
 router.get('/payments', adminController.listPayments);
+router.get('/orders', adminController.listOrders);
+router.get('/orders/:id', adminController.getOrderDetails);
 router.get('/subscriptions', adminController.listSubscriptions);
 router.get('/subscriptions/:id', adminController.getSubscriptionDetails);
 router.get('/complaints', adminController.listComplaints);
 router.get('/complaints/:id', adminController.getComplaintDetails);
 router.post('/complaints/:id/resolve', validate(resolveComplaintSchema), adminController.resolveComplaint);
+router.get('/bottle-returns', adminController.listBottleReturns);
 router.get('/settings', adminController.getSettings);
 router.put('/settings', validate(putSettingsSchema), adminController.putSettings);
 router.patch('/settings', validate(putSettingsSchema), adminController.putSettings);

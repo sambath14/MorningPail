@@ -287,12 +287,17 @@ export async function createCheckoutOrder(
     [customerId, razorpayOrderId, publicPreview.payablePaise, JSON.stringify(metadata)]
   );
 
+  const { effectiveFrom, afterCutoff, cutoff } = await getEffectiveFromIST();
+
   return {
     paymentId: insertRes.rows[0].id,
     orderId: razorpayOrderId,
     amountPaise: publicPreview.payablePaise,
     currency: 'INR',
     keyId: env.razorpayKeyId,
+    afterCutoff,
+    effectiveDeliveryDate: effectiveFrom,
+    cutoffTimeIst: cutoff,
   };
 }
 

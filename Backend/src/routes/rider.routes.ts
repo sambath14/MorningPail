@@ -21,6 +21,16 @@ router.put(
   validate(riderRouteOrderSchema),
   riderController.updateRouteOrder
 );
+router.patch(
+  '/rider/stops/reorder',
+  authenticate,
+  authorize('rider'),
+  validate(riderRouteOrderSchema),
+  riderController.updateRouteOrder
+);
+router.get('/rider/progress', authenticate, authorize('rider'), riderController.getProgress);
+router.get('/rider/profile', authenticate, authorize('rider'), riderController.getProfile);
+router.patch('/rider/profile', authenticate, authorize('rider'), riderController.updateProfile);
 router.post(
   '/rider/stops/:deliveryId/delivered',
   authenticate,
@@ -41,6 +51,18 @@ router.post(
   authorize('rider'),
   validate(riderSyncSchema),
   riderController.syncActions
+);
+router.post(
+  '/rider/stops/:stopId/bottle-pickup',
+  authenticate,
+  authorize('rider'),
+  riderController.confirmBottlePickup
+);
+router.post(
+  '/rider/bottle-pickups/:id/confirm',
+  authenticate,
+  authorize('rider'),
+  riderController.confirmBottlePickupById
 );
 router.get('/rider/complaints', authenticate, authorize('rider'), riderController.listRiderComplaints);
 router.post(

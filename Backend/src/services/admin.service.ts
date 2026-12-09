@@ -67,6 +67,23 @@ export async function getDashboardStats() {
     [today]
   );
 
+  const bottleRes = await query<{
+    pending_count: string;
+    total_to_collect: string;
+    picked_up_count: string;
+    total_picked_up: string;
+    total_picked_up_today: string;
+  }>(
+    `SELECT
+       COUNT(*) FILTER (WHERE status = 'pending') AS pending_count,
+       COALESCE(SUM(bottle_count) FILTER (WHERE status = 'pending'), 0) AS total_to_collect,
+       COUNT(*) FILTER (WHERE status = 'picked_up') AS picked_up_count,
+       COALESCE(SUM(bottle_count) FILTER (WHERE status = 'picked_up'), 0) AS total_picked_up,
+       COALESCE(SUM(bottle_count) FILTER (WHERE status = 'picked_up' AND (picked_up_at AT TIME ZONE 'Asia/Kolkata')::date = $1), 0) AS total_picked_up_today
+     FROM bottle_returns`,
+    [today]
+  );
+
   return {
     totalRiders: Number(ridersRes.rows[0].count),
     totalCustomers: Number(customersRes.rows[0].count),
@@ -77,6 +94,11 @@ export async function getDashboardStats() {
     paymentsTodayPaise: Number(paymentsRes.rows[0].total),
     totalWalletBalancePaise: Number(walletRes.rows[0].total),
     unassignedCustomers: Number(unassignedRes.rows[0].count),
+    pendingBottleReturnsCount: Number(bottleRes.rows[0].pending_count),
+    totalBottlesToCollect: Number(bottleRes.rows[0].total_to_collect),
+    pickedUpBottleReturnsCount: Number(bottleRes.rows[0].picked_up_count),
+    totalBottlesPickedUp: Number(bottleRes.rows[0].total_picked_up),
+    totalBottlesPickedUpToday: Number(bottleRes.rows[0].total_picked_up_today),
     todayRoutes: todayRoutesRes.rows.map((r) => ({
       riderId: r.rider_id,
       riderName: r.rider_name,
@@ -188,15 +210,36 @@ export async function getTomorrowDemand() {
     });
   }
 
+  const summaryList = Array.from(productMap.values());
+  const byRiderList = Array.from(riderMap.values()).map((r) => ({
+    riderId: r.riderId,
+    riderName: r.riderName,
+    items: Array.from(r.items.values()),
+  }));
+
   return {
     date: tomorrow,
     locked,
     cutoffTime: cutoff,
-    summary: Array.from(productMap.values()),
-    byRider: Array.from(riderMap.values()).map((r) => ({
+    totalUnits: summaryList.reduce((sum, p) => sum + p.totalQty, 0),
+    totalOrders: details.length,
+    summary: summaryList,
+    products: summaryList.map((p) => ({
+      productId: p.productId,
+      productName: p.productName,
+      unit: p.unit,
+      totalCount: p.totalQty,
+    })),
+    byRider: byRiderList,
+    riders: byRiderList.map((r) => ({
       riderId: r.riderId,
       riderName: r.riderName,
-      items: Array.from(r.items.values()),
+      totalItems: r.items.reduce((sum, i) => sum + i.qty, 0),
+      products: r.items.map((i) => ({
+        productName: i.productName,
+        unit: i.unit,
+        count: i.qty,
+      })),
     })),
     details,
   };
@@ -637,7 +680,20 @@ export async function listPayments(page = 1, limit = 20, search?: string, status
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
   const [rowsRes, countRes] = await Promise.all([
-    query(
+    query<{
+      id: string;
+      customer_id: string;
+      razorpay_order_id: string;
+      razorpay_payment_id: string | null;
+      amount: number;
+      status: string;
+      purpose: string;
+      metadata: { failureReason?: string } | null;
+      created_at: Date;
+      paid_at: Date | null;
+      customer_name: string;
+      customer_phone: string | null;
+    }>(
       `SELECT pt.*, u.name AS customer_name, u.phone AS customer_phone
        FROM payment_transactions pt
        JOIN users u ON u.id = pt.customer_id
@@ -653,7 +709,26 @@ export async function listPayments(page = 1, limit = 20, search?: string, status
   ]);
 
   return {
-    items: rowsRes.rows,
+    items: rowsRes.rows.map((pt) => {
+      const amountPaise = Number(pt.amount);
+      return {
+        id: pt.id,
+        orderId: pt.razorpay_order_id,
+        customerId: pt.customer_id,
+        customerName: pt.customer_name,
+        customerPhone: pt.customer_phone ?? null,
+        razorpayOrderId: pt.razorpay_order_id,
+        razorpayPaymentId: pt.razorpay_payment_id ?? null,
+        amountPaise,
+        amount: Math.round(amountPaise / 100),
+        currency: 'INR',
+        status: pt.status,
+        purpose: pt.purpose,
+        failureReason: pt.metadata?.failureReason ?? null,
+        createdAt: new Date(pt.created_at).toISOString(),
+        updatedAt: new Date(pt.paid_at ?? pt.created_at).toISOString(),
+      };
+    }),
     total: Number(countRes.rows[0].count),
     page,
     limit,
@@ -750,9 +825,9 @@ export async function listSubscriptionsAdmin(
   const params: unknown[] = [];
   const conditions: string[] = [];
 
-  if (status) {
+  if (status && status.toLowerCase() !== 'all') {
     params.push(status);
-    conditions.push(`s.status = $${params.length}`);
+    conditions.push(`LOWER(s.status) = LOWER($${params.length})`);
   }
   if (frequency) {
     params.push(frequency);
@@ -764,11 +839,15 @@ export async function listSubscriptionsAdmin(
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
-  const [rowsRes, countRes] = await Promise.all([
+  const [rowsRes, countRes, summaryRes] = await Promise.all([
     query<{
       id: string;
       customer_id: string;
       customer_name: string;
+      customer_phone: string | null;
+      customer_email: string | null;
+      customer_address: string | null;
+      wallet_balance: number;
       product_id: string;
       product_name: string;
       unit: string;
@@ -779,13 +858,17 @@ export async function listSubscriptionsAdmin(
       status: string;
       start_date: string;
       end_date: string;
+      created_at: Date;
     }>(
-      `SELECT s.id, s.customer_id, u.name AS customer_name, s.product_id,
-              p.name AS product_name, p.unit, s.quantity, s.frequency,
+      `SELECT s.id, s.customer_id, u.name AS customer_name, u.phone AS customer_phone,
+              u.email AS customer_email, u.address AS customer_address,
+              COALESCE(w.balance, 0) AS wallet_balance,
+              s.product_id, p.name AS product_name, p.unit, s.quantity, s.frequency,
               s.plan_days, s.unit_price, s.status,
-              s.start_date::text, s.end_date::text
+              s.start_date::text, s.end_date::text, s.created_at
        FROM subscriptions s
        JOIN users u ON u.id = s.customer_id
+       LEFT JOIN wallets w ON w.customer_id = u.id
        JOIN products p ON p.id = s.product_id
        ${where}
        ORDER BY s.created_at DESC
@@ -796,10 +879,28 @@ export async function listSubscriptionsAdmin(
       `SELECT COUNT(*) AS count FROM subscriptions s JOIN users u ON u.id = s.customer_id JOIN products p ON p.id = s.product_id ${where}`,
       params
     ),
+    query<{
+      active_count: string;
+      paused_count: string;
+      cancelled_count: string;
+      total_daily_units: string;
+    }>(
+      `SELECT
+         COUNT(*) FILTER (WHERE status = 'active') AS active_count,
+         COUNT(*) FILTER (WHERE status = 'paused') AS paused_count,
+         COUNT(*) FILTER (WHERE status = 'cancelled') AS cancelled_count,
+         COALESCE(SUM(quantity) FILTER (WHERE status = 'active'), 0) AS total_daily_units
+       FROM subscriptions`
+    ),
   ]);
 
-  return {
-    items: rowsRes.rows.map((r) => ({
+  const items = rowsRes.rows.map((r) => {
+    const unitPricePaise = Number(r.unit_price);
+    const dailyEstimatedPaise =
+      r.frequency === 'alternate'
+        ? Math.round((unitPricePaise * r.quantity) / 2)
+        : unitPricePaise * r.quantity;
+    return {
       id: r.id,
       customerId: r.customer_id,
       customerName: r.customer_name,
@@ -809,11 +910,42 @@ export async function listSubscriptionsAdmin(
       qty: r.quantity,
       frequency: r.frequency,
       planDays: r.plan_days,
-      pricePerDeliveryPaise: Number(r.unit_price),
+      pricePerDeliveryPaise: unitPricePaise,
+      dailyEstimatedPaise,
       status: r.status,
       startDate: r.start_date,
       endDate: r.end_date,
-    })),
+      createdAt: new Date(r.created_at).toISOString(),
+      customer: {
+        id: r.customer_id,
+        name: r.customer_name,
+        phone: r.customer_phone ?? '',
+        email: r.customer_email ?? null,
+        address: r.customer_address ?? '',
+        walletBalancePaise: Number(r.wallet_balance),
+      },
+      items: [
+        {
+          productId: r.product_id,
+          productName: r.product_name,
+          unit: r.unit,
+          quantity: r.quantity,
+          unitPricePaise,
+        },
+      ],
+    };
+  });
+
+  const sumRow = summaryRes.rows[0];
+  return {
+    summary: {
+      activeCount: Number(sumRow.active_count),
+      pausedCount: Number(sumRow.paused_count),
+      cancelledCount: Number(sumRow.cancelled_count),
+      totalDailyUnits: Number(sumRow.total_daily_units),
+    },
+    items,
+    subscriptions: items,
     total: Number(countRes.rows[0].count),
     page,
     limit,
@@ -1050,4 +1182,458 @@ export async function resolveComplaint(
 
     return getComplaintById(id);
   });
+}
+
+export async function listBottleReturnsAdmin(page = 1, limit = 20, status?: string) {
+  const offset = (page - 1) * limit;
+  const params: unknown[] = [];
+  let where = '';
+  if (status) {
+    params.push(status);
+    where = `WHERE br.status = $1`;
+  }
+  const [rowsRes, countRes] = await Promise.all([
+    query<{
+      id: string;
+      customer_id: string;
+      customer_name: string;
+      customer_phone: string | null;
+      bottle_count: number;
+      status: string;
+      notes: string | null;
+      requested_at: Date;
+      picked_up_at: Date | null;
+    }>(
+      `SELECT br.id, br.customer_id, u.name AS customer_name, u.phone AS customer_phone,
+              br.bottle_count, br.status, br.notes, br.requested_at, br.picked_up_at
+       FROM bottle_returns br
+       JOIN users u ON u.id = br.customer_id
+       ${where}
+       ORDER BY br.requested_at DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
+    ),
+    query<{ count: string }>(`SELECT COUNT(*) AS count FROM bottle_returns br ${where}`, params),
+  ]);
+
+  return {
+    items: rowsRes.rows.map((r) => ({
+      id: r.id,
+      customerId: r.customer_id,
+      customerName: r.customer_name,
+      customerPhone: r.customer_phone,
+      bottleCount: r.bottle_count,
+      status: r.status,
+      notes: r.notes,
+      requestedAt: new Date(r.requested_at).toISOString(),
+      pickedUpAt: r.picked_up_at ? new Date(r.picked_up_at).toISOString() : null,
+    })),
+    total: Number(countRes.rows[0].count),
+    page,
+    limit,
+  };
+}
+
+function normalizeAdminDeliveryStatus(rawStatus: string): 'delivered' | 'not_delivered' | 'pending' {
+  if (rawStatus === 'delivered') return 'delivered';
+  if (rawStatus === 'not_delivered' || rawStatus === 'skipped' || rawStatus === 'cancelled' || rawStatus === 'failed') {
+    return 'not_delivered';
+  }
+  return 'pending';
+}
+
+function toPodDataUrl(photoBase64: string | null): string | null {
+  if (!photoBase64) return null;
+  if (photoBase64.startsWith('data:') || photoBase64.startsWith('http')) {
+    return photoBase64;
+  }
+  return `data:image/jpeg;base64,${photoBase64}`;
+}
+
+export async function listAdminOrders(date?: string, status = 'all', search?: string) {
+  const targetDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : getISTDateString();
+
+  const rowsRes = await query<{
+    id: string;
+    one_time_order_id: string | null;
+    subscription_id: string | null;
+    source_type: 'subscription' | 'one_time';
+    delivery_date: string;
+    status: string;
+    quantity: number;
+    route_order: number;
+    not_delivered_reason: string | null;
+    delivered_at: Date | null;
+    created_at: Date;
+    customer_id: string;
+    customer_name: string;
+    customer_phone: string | null;
+    customer_address: string | null;
+    rider_id: string | null;
+    rider_name: string | null;
+    rider_phone: string | null;
+    product_id: string | null;
+    product_name: string | null;
+    product_unit: string | null;
+    product_price: number | null;
+    order_items: Array<{
+      productId: string;
+      name: string;
+      unit: string;
+      quantity: number;
+      unitPrice?: number;
+      unitPricePaise?: number;
+    }> | null;
+    order_total_amount: number | null;
+    photo_base64: string | null;
+  }>(
+    `SELECT d.id, d.one_time_order_id, d.subscription_id, d.source_type,
+            d.delivery_date::text, d.status, d.quantity, d.route_order,
+            d.not_delivered_reason, d.delivered_at, d.created_at,
+            c.id AS customer_id, c.name AS customer_name, c.phone AS customer_phone, c.address AS customer_address,
+            r.id AS rider_id, r.name AS rider_name, r.phone AS rider_phone,
+            p.id AS product_id, p.name AS product_name, p.unit AS product_unit, p.price AS product_price,
+            o.items AS order_items, o.total_amount AS order_total_amount,
+            dp.photo_base64
+     FROM deliveries d
+     JOIN users c ON c.id = d.customer_id
+     LEFT JOIN users r ON r.id = d.rider_id
+     LEFT JOIN products p ON p.id = d.product_id
+     LEFT JOIN one_time_orders o ON o.id = d.one_time_order_id
+     LEFT JOIN delivery_proofs dp ON dp.delivery_id = d.id
+     WHERE d.delivery_date = $1
+     ORDER BY d.route_order ASC, c.name ASC`,
+    [targetDate]
+  );
+
+  const summary = { total: 0, delivered: 0, notDelivered: 0, pending: 0 };
+  const productMap = new Map<
+    string,
+    { productId: string; productName: string; unit: string; totalQuantity: number; orderCount: number }
+  >();
+
+  const allOrders = rowsRes.rows.map((r, idx) => {
+    const normStatus = normalizeAdminDeliveryStatus(r.status);
+    summary.total += 1;
+    if (normStatus === 'delivered') summary.delivered += 1;
+    else if (normStatus === 'not_delivered') summary.notDelivered += 1;
+    else summary.pending += 1;
+
+    const items: Array<{
+      productId: string;
+      productName: string;
+      unit: string;
+      quantity: number;
+      pricePaise: number;
+    }> = [];
+
+    if (r.source_type === 'subscription' && r.product_id && r.product_name) {
+      items.push({
+        productId: r.product_id,
+        productName: r.product_name,
+        unit: r.product_unit ?? '',
+        quantity: r.quantity,
+        pricePaise: Number(r.product_price ?? 0),
+      });
+    } else if (r.source_type === 'one_time' && Array.isArray(r.order_items)) {
+      for (const it of r.order_items) {
+        items.push({
+          productId: it.productId,
+          productName: it.name,
+          unit: it.unit,
+          quantity: it.quantity,
+          pricePaise: Number(it.unitPricePaise ?? it.unitPrice ?? 0),
+        });
+      }
+    }
+
+    for (const it of items) {
+      const entry = productMap.get(it.productId) ?? {
+        productId: it.productId,
+        productName: it.productName,
+        unit: it.unit,
+        totalQuantity: 0,
+        orderCount: 0,
+      };
+      entry.totalQuantity += it.quantity;
+      entry.orderCount += 1;
+      productMap.set(it.productId, entry);
+    }
+
+    const totalAmountPaise =
+      r.order_total_amount !== null
+        ? Number(r.order_total_amount)
+        : items.reduce((sum, it) => sum + it.pricePaise * it.quantity, 0);
+
+    return {
+      id: r.id,
+      orderId: r.one_time_order_id ?? r.id,
+      deliveryId: r.id,
+      stopSequence: r.route_order > 0 ? r.route_order : idx + 1,
+      deliveryDate: r.delivery_date,
+      status: normStatus,
+      rawStatus: r.status,
+      isSubscription: r.source_type === 'subscription',
+      subscriptionId: r.subscription_id,
+      customerId: r.customer_id,
+      customerName: r.customer_name,
+      customerPhone: r.customer_phone ?? '',
+      customerAddress: r.customer_address ?? '',
+      riderId: r.rider_id,
+      riderName: r.rider_name ?? 'Unassigned',
+      riderPhone: r.rider_phone,
+      items,
+      totalAmountPaise,
+      proofOfDeliveryUrl: toPodDataUrl(r.photo_base64),
+      reason: r.not_delivered_reason,
+      deliveredAt: r.delivered_at ? new Date(r.delivered_at).toISOString() : null,
+      updatedAt: r.delivered_at ? new Date(r.delivered_at).toISOString() : new Date(r.created_at).toISOString(),
+      createdAt: new Date(r.created_at).toISOString(),
+    };
+  });
+
+  const q = search?.trim().toLowerCase();
+
+  // Also include paid one-time orders for targetDate that do not yet have a delivery row
+  const existingOrderIds = new Set(
+    allOrders.map((o) => o.orderId).filter(Boolean)
+  );
+  const extraOrdersRes = await query<{
+    id: string;
+    delivery_date: string;
+    status: string;
+    items: Array<{
+      productId: string;
+      name: string;
+      unit: string;
+      quantity: number;
+      unitPrice?: number;
+      unitPricePaise?: number;
+    }>;
+    total_amount: number;
+    created_at: Date;
+    customer_id: string;
+    customer_name: string;
+    customer_phone: string | null;
+    customer_address: string | null;
+    rider_id: string | null;
+    rider_name: string | null;
+    rider_phone: string | null;
+  }>(
+    `SELECT o.id, o.delivery_date::text, o.status, o.items, o.total_amount, o.created_at,
+            c.id AS customer_id, c.name AS customer_name, c.phone AS customer_phone, c.address AS customer_address,
+            r.id AS rider_id, r.name AS rider_name, r.phone AS rider_phone
+     FROM one_time_orders o
+     JOIN users c ON c.id = o.customer_id
+     LEFT JOIN users r ON r.id = c.assigned_rider_id
+     WHERE o.delivery_date = $1 AND o.status IN ('paid', 'cancelled')`,
+    [targetDate]
+  );
+
+  for (const o of extraOrdersRes.rows) {
+    if (existingOrderIds.has(o.id)) continue;
+    const normStatus = o.status === 'cancelled' ? 'not_delivered' : 'pending';
+    summary.total += 1;
+    if (normStatus === 'not_delivered') summary.notDelivered += 1;
+    else summary.pending += 1;
+
+    const items = (o.items ?? []).map((it) => ({
+      productId: it.productId,
+      productName: it.name,
+      unit: it.unit,
+      quantity: it.quantity,
+      pricePaise: Number(it.unitPricePaise ?? it.unitPrice ?? 0),
+    }));
+    for (const it of items) {
+      const entry = productMap.get(it.productId) ?? {
+        productId: it.productId,
+        productName: it.productName,
+        unit: it.unit,
+        totalQuantity: 0,
+        orderCount: 0,
+      };
+      entry.totalQuantity += it.quantity;
+      entry.orderCount += 1;
+      productMap.set(it.productId, entry);
+    }
+    allOrders.push({
+      id: o.id,
+      orderId: o.id,
+      deliveryId: o.id,
+      stopSequence: allOrders.length + 1,
+      deliveryDate: o.delivery_date,
+      status: normStatus,
+      rawStatus: o.status,
+      isSubscription: false,
+      subscriptionId: null,
+      customerId: o.customer_id,
+      customerName: o.customer_name,
+      customerPhone: o.customer_phone ?? '',
+      customerAddress: o.customer_address ?? '',
+      riderId: o.rider_id,
+      riderName: o.rider_name ?? 'Unassigned',
+      riderPhone: o.rider_phone,
+      items,
+      totalAmountPaise: Number(o.total_amount),
+      proofOfDeliveryUrl: null,
+      reason: o.status === 'cancelled' ? 'Cancelled by customer' : null,
+      deliveredAt: null,
+      updatedAt: new Date(o.created_at).toISOString(),
+      createdAt: new Date(o.created_at).toISOString(),
+    });
+  }
+
+  const filtered = allOrders.filter((o) => {
+    if (status && status !== 'all' && o.status !== status) return false;
+    if (!q) return true;
+    return (
+      o.customerName.toLowerCase().includes(q) ||
+      o.customerPhone.toLowerCase().includes(q) ||
+      o.id.toLowerCase().includes(q) ||
+      o.orderId.toLowerCase().includes(q) ||
+      String(o.stopSequence).includes(q) ||
+      o.items.some((it) => it.productName.toLowerCase().includes(q))
+    );
+  });
+
+  return {
+    date: targetDate,
+    summary,
+    productSummary: Array.from(productMap.values()),
+    orders: filtered,
+  };
+}
+
+export async function getAdminOrderById(id: string) {
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRegex.test(id)) {
+    throw new AppError('Invalid order ID', 400, 'VALIDATION_ERROR');
+  }
+
+  const res = await query<{
+    id: string;
+    one_time_order_id: string | null;
+    subscription_id: string | null;
+    source_type: 'subscription' | 'one_time';
+    delivery_date: string;
+    status: string;
+    quantity: number;
+    route_order: number;
+    not_delivered_reason: string | null;
+    delivered_at: Date | null;
+    created_at: Date;
+    customer_id: string;
+    customer_name: string;
+    customer_phone: string | null;
+    customer_email: string | null;
+    customer_address: string | null;
+    delivery_instructions: string | null;
+    rider_id: string | null;
+    rider_name: string | null;
+    rider_phone: string | null;
+    product_id: string | null;
+    product_name: string | null;
+    product_unit: string | null;
+    product_price: number | null;
+    order_items: Array<{
+      productId: string;
+      name: string;
+      unit: string;
+      quantity: number;
+      unitPrice?: number;
+      unitPricePaise?: number;
+    }> | null;
+    order_total_amount: number | null;
+    photo_base64: string | null;
+  }>(
+    `SELECT d.id, d.one_time_order_id, d.subscription_id, d.source_type,
+            d.delivery_date::text, d.status, d.quantity, d.route_order,
+            d.not_delivered_reason, d.delivered_at, d.created_at,
+            c.id AS customer_id, c.name AS customer_name, c.phone AS customer_phone,
+            c.email AS customer_email, c.address AS customer_address, c.delivery_instructions,
+            r.id AS rider_id, r.name AS rider_name, r.phone AS rider_phone,
+            p.id AS product_id, p.name AS product_name, p.unit AS product_unit, p.price AS product_price,
+            o.items AS order_items, o.total_amount AS order_total_amount,
+            dp.photo_base64
+     FROM deliveries d
+     JOIN users c ON c.id = d.customer_id
+     LEFT JOIN users r ON r.id = d.rider_id
+     LEFT JOIN products p ON p.id = d.product_id
+     LEFT JOIN one_time_orders o ON o.id = d.one_time_order_id
+     LEFT JOIN delivery_proofs dp ON dp.delivery_id = d.id
+     WHERE d.id = $1 OR d.one_time_order_id = $1
+     LIMIT 1`,
+    [id]
+  );
+
+  if (res.rows.length === 0) {
+    throw new AppError('Order not found', 404, 'NOT_FOUND');
+  }
+
+  const r = res.rows[0];
+  const items: Array<{
+    productId: string;
+    productName: string;
+    unit: string;
+    quantity: number;
+    pricePaise: number;
+  }> = [];
+
+  if (r.source_type === 'subscription' && r.product_id && r.product_name) {
+    items.push({
+      productId: r.product_id,
+      productName: r.product_name,
+      unit: r.product_unit ?? '',
+      quantity: r.quantity,
+      pricePaise: Number(r.product_price ?? 0),
+    });
+  } else if (r.source_type === 'one_time' && Array.isArray(r.order_items)) {
+    for (const it of r.order_items) {
+      items.push({
+        productId: it.productId,
+        productName: it.name,
+        unit: it.unit,
+        quantity: it.quantity,
+        pricePaise: Number(it.unitPricePaise ?? it.unitPrice ?? 0),
+      });
+    }
+  }
+
+  const totalAmountPaise =
+    r.order_total_amount !== null
+      ? Number(r.order_total_amount)
+      : items.reduce((sum, it) => sum + it.pricePaise * it.quantity, 0);
+  const podUrl = toPodDataUrl(r.photo_base64);
+
+  return {
+    id: r.id,
+    orderId: r.one_time_order_id ?? r.id,
+    deliveryId: r.id,
+    stopSequence: r.route_order > 0 ? r.route_order : 1,
+    deliveryDate: r.delivery_date,
+    status: normalizeAdminDeliveryStatus(r.status),
+    rawStatus: r.status,
+    isSubscription: r.source_type === 'subscription',
+    subscriptionId: r.subscription_id,
+    customer: {
+      id: r.customer_id,
+      name: r.customer_name,
+      phone: r.customer_phone ?? '',
+      email: r.customer_email,
+      address: r.customer_address ?? '',
+      deliveryInstructions: r.delivery_instructions,
+    },
+    rider: r.rider_id
+      ? { id: r.rider_id, name: r.rider_name ?? '', phone: r.rider_phone ?? '' }
+      : null,
+    proofOfDeliveryUrl: podUrl,
+    proofOfDeliveryImages: podUrl ? [podUrl] : [],
+    reason: r.not_delivered_reason,
+    notes: r.delivery_instructions,
+    items,
+    totalAmountPaise,
+    deliveredAt: r.delivered_at ? new Date(r.delivered_at).toISOString() : null,
+    createdAt: new Date(r.created_at).toISOString(),
+    updatedAt: r.delivered_at ? new Date(r.delivered_at).toISOString() : new Date(r.created_at).toISOString(),
+  };
 }

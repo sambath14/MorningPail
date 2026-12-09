@@ -781,3 +781,213 @@ describe('Wallet Concurrency & Invariants', () => {
     }
   }, 20000);
 });
+
+describe('Admin Orders & Subscriptions Modules', () => {
+  it('GET /api/admin/orders and /api/admin/subscriptions return structured summaries and handle 400/404', async () => {
+    const base = 'http://127.0.0.1';
+    const http = await import('http');
+    const app = (await import('../app')).default;
+    const srv = http.createServer(app);
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
+    const addr = srv.address() as { port: number };
+    const url = `${base}:${addr.port}`;
+
+    try {
+      const loginRes = await fetch(`${url}/api/admin/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'admin@morningpail.in', password: 'Admin@123' }),
+      }).then((r) => r.json());
+      const token = loginRes?.data?.token;
+      expect(typeof token).toBe('string');
+      const headers = { Authorization: `Bearer ${token}` };
+
+      const ordersRes = await fetch(`${url}/api/admin/orders?status=all`, { headers });
+      expect(ordersRes.status).toBe(200);
+      const ordersJson = await ordersRes.json();
+      expect(ordersJson.success).toBe(true);
+      expect(ordersJson.summary).toBeDefined();
+      expect(Array.isArray(ordersJson.productSummary)).toBe(true);
+      expect(Array.isArray(ordersJson.orders)).toBe(true);
+
+      const badIdRes = await fetch(`${url}/api/admin/orders/not-a-uuid`, { headers });
+      expect(badIdRes.status).toBe(400);
+
+      const missingIdRes = await fetch(
+        `${url}/api/admin/orders/00000000-0000-0000-0000-000000000000`,
+        { headers }
+      );
+      expect(missingIdRes.status).toBe(404);
+
+      const subsRes = await fetch(`${url}/api/admin/subscriptions?status=active`, { headers });
+      expect(subsRes.status).toBe(200);
+      const subsJson = await subsRes.json();
+      expect(subsJson.success).toBe(true);
+      expect(subsJson.summary).toBeDefined();
+      expect(Array.isArray(subsJson.subscriptions)).toBe(true);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  }, 20000);
+});
+
+describe('Rider Redesign Endpoints', () => {
+  it('GET /api/rider/route, /api/rider/progress, and GET/PATCH /api/rider/profile return expected shapes', async () => {
+    const http = await import('http');
+    const app = (await import('../app')).default;
+    const srv = http.createServer(app);
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
+    const addr = srv.address() as { port: number };
+    const url = `http://127.0.0.1:${addr.port}`;
+
+    try {
+      const loginJson = await fetch(`${url}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: '9800000001', otp: '123456', role: 'rider' }),
+      }).then((r) => r.json());
+      const token = loginJson?.data?.token;
+      expect(typeof token).toBe('string');
+      const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+
+      const routeRes = await fetch(`${url}/api/rider/route`, { headers });
+      expect(routeRes.status).toBe(200);
+      const routeJson = await routeRes.json();
+      expect(routeJson.data.deliveryWindow).toBeDefined();
+      expect(routeJson.data.overallSummary).toBeDefined();
+      expect(Array.isArray(routeJson.data.loadSummary)).toBe(true);
+
+      const progRes = await fetch(`${url}/api/rider/progress`, { headers });
+      expect(progRes.status).toBe(200);
+      const progJson = await progRes.json();
+      expect(Array.isArray(progJson.data.milestones)).toBe(true);
+      expect(progJson.data.streak).toBeDefined();
+      expect(progJson.data.streaks).toBeDefined();
+      expect(Array.isArray(progJson.data.leaderboard)).toBe(true);
+
+      const profRes = await fetch(`${url}/api/rider/profile`, { headers });
+      expect(profRes.status).toBe(200);
+      const profJson = await profRes.json();
+      expect(profJson.data.role).toBe('rider');
+
+      const patchRes = await fetch(`${url}/api/rider/profile`, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ vehicleNumber: 'KA-01-MP-0001' }),
+      });
+      expect(patchRes.status).toBe(200);
+      const patchJson = await patchRes.json();
+      expect(patchJson.data.vehicleNumber).toBe('KA-01-MP-0001');
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  }, 20000);
+});
+
+describe('Bottle Returns, Rider Pickups & Admin Dashboard Counts', () => {
+  it('supports customer bottle return -> rider pickup confirm -> admin dashboard counts', async () => {
+    const http = await import('http');
+    const app = (await import('../app')).default;
+    const srv = http.createServer(app);
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
+    const addr = srv.address() as { port: number };
+    const url = `http://127.0.0.1:${addr.port}`;
+
+    let createdId: string | null = null;
+    try {
+      const custLogin = await fetch(`${url}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: '9900000001', otp: '123456', role: 'customer' }),
+      }).then((r) => r.json());
+      const custHeaders = {
+        Authorization: `Bearer ${custLogin.data.token}`,
+        'Content-Type': 'application/json',
+      };
+
+      const invalidZeroRes = await fetch(`${url}/api/customer/bottle-returns`, {
+        method: 'POST',
+        headers: custHeaders,
+        body: JSON.stringify({ bottleCount: 0 }),
+      });
+      expect(invalidZeroRes.status).toBe(400);
+
+      const invalidBoolRes = await fetch(`${url}/api/customer/bottle-returns`, {
+        method: 'POST',
+        headers: custHeaders,
+        body: JSON.stringify({ bottleCount: true }),
+      });
+      expect(invalidBoolRes.status).toBe(400);
+
+      const createRes = await fetch(`${url}/api/customer/bottle-returns`, {
+        method: 'POST',
+        headers: custHeaders,
+        body: JSON.stringify({ bottleCount: '2', notes: 'API test bottle return' }),
+      });
+      expect(createRes.status).toBe(201);
+      const createJson = await createRes.json();
+      createdId = createJson.data?.id ?? null;
+      expect(typeof createdId).toBe('string');
+      expect(createJson.data?.bottleCount).toBe(2);
+      expect(createJson.data?.status).toBe('pending');
+
+      const listRes = await fetch(`${url}/api/customer/bottle-returns`, { headers: custHeaders });
+      expect(listRes.status).toBe(200);
+      const listJson = await listRes.json();
+      expect(Array.isArray(listJson.bottleReturns)).toBe(true);
+      expect(typeof listJson.pendingCount).toBe('number');
+      expect(typeof listJson.totalPendingBottles).toBe('number');
+
+      const aliasRes = await fetch(`${url}/api/customer/collect-bottles`, { headers: custHeaders });
+      expect(aliasRes.status).toBe(200);
+
+      const riderLogin = await fetch(`${url}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: '9800000001', otp: '123456', role: 'rider' }),
+      }).then((r) => r.json());
+      const riderHeaders = {
+        Authorization: `Bearer ${riderLogin.data.token}`,
+        'Content-Type': 'application/json',
+      };
+
+      const routeRes = await fetch(`${url}/api/rider/route`, { headers: riderHeaders });
+      expect(routeRes.status).toBe(200);
+      const routeJson = await routeRes.json();
+      expect(Array.isArray(routeJson.data.pickups)).toBe(true);
+      expect(typeof routeJson.data.overallSummary.pendingBottlePickups).toBe('number');
+      expect(typeof routeJson.data.overallSummary.pickedUpBottlesToday).toBe('number');
+
+      const confirmRes = await fetch(`${url}/api/rider/bottle-pickups/${createdId}/confirm`, {
+        method: 'POST',
+        headers: riderHeaders,
+      });
+      expect(confirmRes.status).toBe(200);
+      const confirmJson = await confirmRes.json();
+      expect(confirmJson.data.status).toBe('picked_up');
+
+      const adminLogin = await fetch(`${url}/api/admin/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: process.env.ADMIN_EMAIL || 'admin@morningpail.in',
+          password: process.env.ADMIN_PASSWORD || 'Admin@123',
+        }),
+      }).then((r) => r.json());
+      const adminHeaders = { Authorization: `Bearer ${adminLogin.data.token}` };
+
+      const dashRes = await fetch(`${url}/api/admin/dashboard`, { headers: adminHeaders });
+      expect(dashRes.status).toBe(200);
+      const dashJson = await dashRes.json();
+      expect(typeof dashJson.data.pickedUpBottleReturnsCount).toBe('number');
+      expect(typeof dashJson.data.totalBottlesPickedUp).toBe('number');
+      expect(typeof dashJson.data.totalBottlesPickedUpToday).toBe('number');
+    } finally {
+      if (createdId) {
+        const { query } = await import('../config/db');
+        await query('DELETE FROM bottle_returns WHERE id = $1', [createdId]).catch(() => {});
+      }
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  }, 20000);
+});

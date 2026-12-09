@@ -73,10 +73,14 @@ export const updateOfferSchema = createOfferSchema.partial();
 export const putSettingsSchema = z.object({
   order_cutoff_ist: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   rider_lockout_ist: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  rider_start_time_ist: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   order_cutoff: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   rider_lockout: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   orderCutoff: z.string().regex(/^\d{2}:\d{2}$/).optional(),
   riderLockout: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  orderCutoffTimeIst: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  riderLockoutTimeIst: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  riderStartTimeIst: z.string().regex(/^\d{2}:\d{2}$/).optional(),
 });
 
 export const resolveComplaintSchema = z.object({

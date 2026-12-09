@@ -201,8 +201,12 @@ export const getSettings = asyncHandler(async (_req: Request, res: Response) => 
 
 export const putSettings = asyncHandler(async (req: Request, res: Response) => {
   const updated = await settingsService.updateSettings({
-    order_cutoff_ist: req.body.order_cutoff_ist ?? req.body.order_cutoff ?? req.body.orderCutoff,
-    rider_lockout_ist: req.body.rider_lockout_ist ?? req.body.rider_lockout ?? req.body.riderLockout,
+    order_cutoff_ist:
+      req.body.orderCutoffTimeIst ?? req.body.order_cutoff_ist ?? req.body.order_cutoff ?? req.body.orderCutoff,
+    rider_lockout_ist:
+      req.body.riderLockoutTimeIst ?? req.body.rider_lockout_ist ?? req.body.rider_lockout ?? req.body.riderLockout,
+    rider_start_time_ist:
+      req.body.riderStartTimeIst ?? req.body.rider_start_time_ist,
   });
   sendSuccess(res, updated, 'Settings updated');
 });
@@ -236,7 +240,12 @@ export const listSubscriptions = asyncHandler(async (req: Request, res: Response
   const status = req.query.status as string | undefined;
   const frequency = req.query.frequency as string | undefined;
   const result = await adminService.listSubscriptionsAdmin(page, limit, search, status, frequency);
-  sendSuccess(res, result.items, 'Subscriptions fetched', 200, {
+  res.status(200).json({
+    success: true,
+    message: 'Subscriptions fetched',
+    data: result.items,
+    subscriptions: result.items,
+    summary: result.summary,
     page: result.page,
     limit: result.limit,
     total: result.total,
@@ -275,4 +284,37 @@ export const resolveComplaint = asyncHandler(async (req: Request, res: Response)
     refundAmountPaise
   );
   sendSuccess(res, data, 'Complaint resolved');
+});
+
+export const listBottleReturns = asyncHandler(async (req: Request, res: Response) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const status = req.query.status as string | undefined;
+  const result = await adminService.listBottleReturnsAdmin(page, limit, status);
+  sendSuccess(res, result.items, 'Bottle returns fetched', 200, {
+    page: result.page,
+    limit: result.limit,
+    total: result.total,
+  });
+});
+
+export const listOrders = asyncHandler(async (req: Request, res: Response) => {
+  const date = req.query.date as string | undefined;
+  const status = (req.query.status as string | undefined) ?? 'all';
+  const search = req.query.search as string | undefined;
+  const result = await adminService.listAdminOrders(date, status, search);
+  res.status(200).json({
+    success: true,
+    message: 'Orders fetched',
+    data: result,
+    date: result.date,
+    summary: result.summary,
+    productSummary: result.productSummary,
+    orders: result.orders,
+  });
+});
+
+export const getOrderDetails = asyncHandler(async (req: Request, res: Response) => {
+  const data = await adminService.getAdminOrderById(req.params.id as string);
+  sendSuccess(res, data, 'Order details fetched');
 });
