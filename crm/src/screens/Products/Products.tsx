@@ -88,8 +88,12 @@ export function Products() {
           setProducts(list);
         }
       })
-      .catch(() => {
-        if (mounted) setError('');
+      .catch((err: unknown) => {
+        if (!mounted) return;
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to load products.';
+        setError(msg);
       })
       .finally(() => {
         if (mounted) setLoading(false);

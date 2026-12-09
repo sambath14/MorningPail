@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { AdminLayout } from '../../common/Sidebar';
 import { StatCard } from '../../common/StatCard';
+import { Toast, type ToastState } from '../../common/Toast';
 import { get } from '../../utils/apihandler';
 import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatCurrency } from '../../utils/formatDate';
@@ -85,6 +86,7 @@ export function Dashboard() {
   const navigate = useNavigate();
   const [stats, setStats] = useState<DashboardStats>(MOCK_DASHBOARD);
   const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -92,8 +94,12 @@ export function Dashboard() {
       .then((data) => {
         if (active && data) setStats(data);
       })
-      .catch(() => {
-        // Fallback to mock data until backend is live
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Unable to load live dashboard metrics.';
+        setToast({ message: msg, type: 'error' });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -235,6 +241,8 @@ export function Dashboard() {
           })}
         </div>
       </section>
+
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </AdminLayout>
   );
 }

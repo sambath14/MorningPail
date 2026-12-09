@@ -4,6 +4,7 @@ import { SearchBar } from '../../common/SearchBar';
 import { Table, type Column } from '../../common/Table';
 import { Pagination } from '../../common/Pagination';
 import { StatusBadge } from '../../common/StatusBadge';
+import { Toast, type ToastState } from '../../common/Toast';
 import { useDebounce } from '../../hooks/useDebounce';
 import { usePagination } from '../../hooks/usePagination';
 import { get } from '../../utils/apihandler';
@@ -48,32 +49,31 @@ export function Payments() {
   const { page, limit, total, totalPages, setPage, setTotal, resetPage } = usePagination();
   const [rows, setRows] = useState<PaymentRow[]>(MOCK_PAYMENTS);
   const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    get<{ items: PaymentRow[]; total: number }>(CRM_ENDPOINTS.PAYMENTS, {
-      params: { search: debouncedSearch, status, page, limit },
+    get<{ items?: PaymentRow[]; total?: number } | PaymentRow[]>(CRM_ENDPOINTS.PAYMENTS, {
+      params: {
+        search: debouncedSearch || undefined,
+        status: status === 'ALL' ? undefined : status.toLowerCase(),
+        page,
+        limit,
+      },
     })
       .then((res) => {
-        if (active && res?.items) {
-          setRows(res.items);
-          setTotal(res?.total ?? res?.items?.length ?? 0);
-        }
+        if (!active) return;
+        const list = Array.isArray(res) ? res : (res?.items ?? []);
+        setRows(list);
+        setTotal(Array.isArray(res) ? res.length : (res?.total ?? list.length));
       })
-      .catch(() => {
-        if (active) {
-          const filtered = MOCK_PAYMENTS.filter((p) => {
-            const matchesSearch =
-              !debouncedSearch ||
-              p.customerName.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
-              p.razorpayId.toLowerCase().includes(debouncedSearch.toLowerCase());
-            const matchesStatus = status === 'ALL' || p.status === status;
-            return matchesSearch && matchesStatus;
-          });
-          setRows(filtered);
-          setTotal(filtered.length);
-        }
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to load payments.';
+        setToast({ message: msg, type: 'error' });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -136,6 +136,7 @@ export function Payments() {
 
       <Table columns={columns} data={rows} rowKey={(r) => r.id} loading={loading} />
       <Pagination page={page} totalPages={totalPages} total={total} onPageChange={setPage} />
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </AdminLayout>
   );
 }

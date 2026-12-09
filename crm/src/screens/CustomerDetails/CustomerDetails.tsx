@@ -67,10 +67,21 @@ const MOCK_DETAIL: CustomerDetail = {
   ],
 };
 
+interface RiderOption {
+  id: string | number;
+  name: string;
+}
+
 export function CustomerDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [customer, setCustomer] = useState<CustomerDetail>(MOCK_DETAIL);
+  const [loading, setLoading] = useState(true);
+  const [riders, setRiders] = useState<RiderOption[]>([
+    { id: 'r-1', name: 'Ramesh Kumar' },
+    { id: 'r-2', name: 'Suresh Babu' },
+    { id: 'r-3', name: 'Mahesh Yadav' },
+  ]);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   // Wallet modal
@@ -88,14 +99,40 @@ export function CustomerDetails() {
   const [selectedRider, setSelectedRider] = useState('');
 
   useEffect(() => {
-    if (!id) return;
-    get<CustomerDetail>(CRM_ENDPOINTS.CUSTOMER_DETAILS(id ?? ''))
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    get<CustomerDetail>(CRM_ENDPOINTS.CUSTOMER_DETAILS(id))
       .then((res) => {
-        if (res) setCustomer(res);
+        if (active && res) setCustomer(res);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to load customer details.';
+        setToast({ message: msg, type: 'error' });
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    get<{ items?: RiderOption[] } | RiderOption[]>(CRM_ENDPOINTS.RIDERS)
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res) ? res : (res?.items ?? []);
+        if (list.length > 0) setRiders(list);
       })
       .catch(() => {
-        // fallback to mock
+        // keep default options
       });
+
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   const handleWalletSubmit = async (e: FormEvent) => {
@@ -109,34 +146,37 @@ export function CustomerDetails() {
         amount: amt,
         reason: walletReason.trim(),
       });
-    } catch {
-      // optimistic local update
+
+      const newBalance =
+        walletModal === 'CREDIT'
+          ? (customer?.walletBalance ?? 0) + amt
+          : Math.max(0, (customer?.walletBalance ?? 0) - amt);
+
+      setCustomer((prev) => ({
+        ...prev,
+        walletBalance: newBalance,
+        ledger: [
+          {
+            id: `l-${Date.now()}`,
+            date: new Date().toISOString(),
+            type: walletModal,
+            amount: amt,
+            reason: walletReason.trim(),
+            balanceAfter: newBalance,
+          },
+          ...(prev?.ledger ?? []),
+        ],
+      }));
+      setToast({ message: `Wallet ${walletModal.toLowerCase()}ed by ${formatCurrency(amt)}.`, type: 'success' });
+      setWalletModal(null);
+      setWalletAmount('');
+      setWalletReason('');
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to update wallet.';
+      setToast({ message: msg, type: 'error' });
     }
-
-    const newBalance =
-      walletModal === 'CREDIT'
-        ? customer.walletBalance + amt
-        : Math.max(0, customer.walletBalance - amt);
-
-    setCustomer((prev) => ({
-      ...prev,
-      walletBalance: newBalance,
-      ledger: [
-        {
-          id: `l-${Date.now()}`,
-          date: new Date().toISOString(),
-          type: walletModal,
-          amount: amt,
-          reason: walletReason.trim(),
-          balanceAfter: newBalance,
-        },
-        ...prev.ledger,
-      ],
-    }));
-    setToast({ message: `Wallet ${walletModal.toLowerCase()}ed by ${formatCurrency(amt)}.`, type: 'success' });
-    setWalletModal(null);
-    setWalletAmount('');
-    setWalletReason('');
   };
 
   const handleLocationSubmit = async (e: FormEvent) => {
@@ -151,13 +191,15 @@ export function CustomerDetails() {
         lat,
         lng,
       });
-    } catch {
-      // optimistic local update
+      setCustomer((prev) => ({ ...prev, address: addressInput, lat, lng }));
+      setToast({ message: 'Customer location updated.', type: 'success' });
+      setLocationModal(false);
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to update customer location.';
+      setToast({ message: msg, type: 'error' });
     }
-
-    setCustomer((prev) => ({ ...prev, address: addressInput, lat, lng }));
-    setToast({ message: 'Customer location updated.', type: 'success' });
-    setLocationModal(false);
   };
 
   const handleAssignRider = async (e: FormEvent) => {
@@ -165,12 +207,20 @@ export function CustomerDetails() {
     if (!selectedRider) return;
     try {
       await patch(CRM_ENDPOINTS.CUSTOMER_RIDER(customer.id), { riderId: selectedRider || null });
-    } catch {
-      // optimistic
+      const matched = riders.find((r) => String(r.id) === String(selectedRider));
+      setCustomer((prev) => ({
+        ...prev,
+        riderId: selectedRider,
+        riderName: matched?.name ?? selectedRider,
+      }));
+      setToast({ message: `Assigned to ${matched?.name ?? selectedRider}.`, type: 'success' });
+      setRiderModal(false);
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to assign rider.';
+      setToast({ message: msg, type: 'error' });
     }
-    setCustomer((prev) => ({ ...prev, riderName: selectedRider }));
-    setToast({ message: `Assigned to ${selectedRider}.`, type: 'success' });
-    setRiderModal(false);
   };
 
   const ledgerColumns: Column<LedgerEntry>[] = [
@@ -265,7 +315,7 @@ export function CustomerDetails() {
             <button
               type="button"
               onClick={() => {
-                setSelectedRider(customer.riderName || 'Ramesh Kumar');
+                setSelectedRider(String(customer.riderId || riders[0]?.id || ''));
                 setRiderModal(true);
               }}
               className="rounded-lg bg-fresh-blue-soft px-3 py-1.5 text-xs font-semibold text-fresh-blue hover:bg-fresh-blue/15"
@@ -326,7 +376,7 @@ export function CustomerDetails() {
 
       <section className="mt-6">
         <h2 className="mb-3 text-sm font-semibold text-ink">Wallet Statement / Ledger</h2>
-        <Table columns={ledgerColumns} data={customer.ledger} rowKey={(r) => r.id} />
+        <Table columns={ledgerColumns} data={customer?.ledger ?? []} rowKey={(r) => String(r.id)} loading={loading} />
       </section>
 
       <Modal
@@ -417,9 +467,11 @@ export function CustomerDetails() {
               onChange={(e) => setSelectedRider(e.target.value)}
               className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm focus:border-fresh-blue focus:outline-none"
             >
-              <option value="Ramesh Kumar">Ramesh Kumar (Indiranagar)</option>
-              <option value="Suresh Babu">Suresh Babu (Koramangala)</option>
-              <option value="Mahesh Yadav">Mahesh Yadav (HSR Layout)</option>
+              {riders.map((r) => (
+                <option key={String(r.id)} value={String(r.id)}>
+                  {r.name}
+                </option>
+              ))}
             </select>
           </div>
           <button

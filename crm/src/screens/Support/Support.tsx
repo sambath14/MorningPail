@@ -4,6 +4,7 @@ import { Eye } from 'lucide-react';
 import { AdminLayout } from '../../common/Sidebar';
 import { Table, type Column } from '../../common/Table';
 import { StatusBadge } from '../../common/StatusBadge';
+import { Toast, type ToastState } from '../../common/Toast';
 import { get } from '../../utils/apihandler';
 import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatIST } from '../../utils/formatDate';
@@ -41,19 +42,35 @@ export function Support() {
   const [tab, setTab] = useState<'CUSTOMER' | 'RIDER'>('CUSTOMER');
   const [items, setItems] = useState<ComplaintItem[]>(MOCK_COMPLAINTS);
   const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
-    get<ComplaintItem[]>(CRM_ENDPOINTS.SUPPORT, { params: { type: tab } })
+    let active = true;
+    setLoading(true);
+    get<ComplaintItem[] | { items?: ComplaintItem[] }>(CRM_ENDPOINTS.SUPPORT, {
+      params: { type: tab.toLowerCase() },
+    })
       .then((res) => {
-        if (Array.isArray(res)) setItems(res);
+        if (!active) return;
+        const list = Array.isArray(res) ? res : (res?.items ?? []);
+        setItems(list);
       })
-      .catch(() => {
-        // fallback to mock
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to load complaints.';
+        setToast({ message: msg, type: 'error' });
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [tab]);
 
-  const filtered = items.filter((i) => i.source === tab);
+  const filtered = (items ?? []).filter((i) => (i?.source ?? '').toUpperCase() === tab);
 
   const columns: Column<ComplaintItem>[] = [
     { key: 'reporter', header: tab === 'CUSTOMER' ? 'Customer' : 'Rider', render: (r) => <span className="font-medium text-ink">{r.reporterName}</span> },
@@ -102,7 +119,8 @@ export function Support() {
         ))}
       </div>
 
-      <Table columns={columns} data={filtered} rowKey={(r) => r.id} loading={loading} />
+      <Table columns={columns} data={filtered} rowKey={(r) => String(r.id)} loading={loading} />
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </AdminLayout>
   );
 }

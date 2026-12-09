@@ -90,8 +90,12 @@ export function Offers() {
           setOffers(list);
         }
       })
-      .catch(() => {
-        // fallback to mock
+      .catch((err: unknown) => {
+        if (!mounted) return;
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to load offers.';
+        setToast({ message: msg, type: 'error' });
       })
       .finally(() => {
         if (mounted) setLoading(false);

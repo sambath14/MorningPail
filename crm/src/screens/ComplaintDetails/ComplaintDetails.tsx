@@ -34,20 +34,36 @@ export function ComplaintDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [complaint, setComplaint] = useState<ComplaintDetail>(MOCK_COMPLAINT);
+  const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [refundAmount, setRefundAmount] = useState('');
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
-    if (!id) return;
-    get<ComplaintDetail>(CRM_ENDPOINTS.SUPPORT_BY_ID(id ?? ''))
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    get<ComplaintDetail>(CRM_ENDPOINTS.SUPPORT_BY_ID(id))
       .then((res) => {
-        if (res) setComplaint(res);
+        if (active && res) setComplaint(res);
       })
-      .catch(() => {
-        // fallback
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to load complaint details.';
+        setToast({ message: msg, type: 'error' });
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   const handleResolve = async (e: FormEvent) => {
@@ -59,17 +75,20 @@ export function ComplaintDetails() {
         message: message.trim(),
         refundAmount: refundAmount ? Number(refundAmount) : 0,
       });
-    } catch {
-      // optimistic
+      setComplaint((prev) => ({
+        ...prev,
+        status: 'RESOLVED',
+        resolutionMessage: message.trim(),
+      }));
+      setToast({ message: 'Complaint marked as resolved.', type: 'success' });
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to resolve complaint.';
+      setToast({ message: msg, type: 'error' });
     } finally {
       setSaving(false);
     }
-    setComplaint((prev) => ({
-      ...prev,
-      status: 'RESOLVED',
-      resolutionMessage: message.trim(),
-    }));
-    setToast({ message: 'Complaint marked as resolved.', type: 'success' });
   };
 
   return (
@@ -87,6 +106,11 @@ export function ComplaintDetails() {
         </button>
       }
     >
+      {loading ? (
+        <div className="rounded-xl border border-border bg-surface p-8 text-center text-sm text-ink-muted">
+          Loading complaint...
+        </div>
+      ) : (
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="rounded-xl border border-border bg-surface p-5">
           <div className="flex items-center justify-between">
@@ -151,6 +175,7 @@ export function ComplaintDetails() {
           </form>
         </div>
       </div>
+      )}
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </AdminLayout>

@@ -39,31 +39,27 @@ export function Riders() {
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [latLng, setLatLng] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
-    get<{ items: RiderRow[]; total: number }>(CRM_ENDPOINTS.RIDERS, {
-      params: { search: debouncedSearch, page, limit },
+    get<{ items?: RiderRow[]; total?: number } | RiderRow[]>(CRM_ENDPOINTS.RIDERS, {
+      params: { search: debouncedSearch || undefined, page, limit },
     })
       .then((res) => {
-        if (active && res?.items) {
-          setRows(res.items);
-          setTotal(res?.total ?? res?.items?.length ?? 0);
-        }
+        if (!active) return;
+        const list = Array.isArray(res) ? res : (res?.items ?? []);
+        setRows(list);
+        setTotal(Array.isArray(res) ? res.length : (res?.total ?? list.length));
       })
-      .catch(() => {
-        if (active) {
-          const filtered = MOCK_RIDERS.filter(
-            (r) =>
-              !debouncedSearch ||
-              r.name.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
-              r.mobile.includes(debouncedSearch),
-          );
-          setRows(filtered);
-          setTotal(filtered.length);
-        }
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to load riders.';
+        setToast({ message: msg, type: 'error' });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -76,29 +72,35 @@ export function Riders() {
   const handleAddRider = async (e: FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !mobile.trim()) return;
+    setSubmitting(true);
     try {
-      await post(CRM_ENDPOINTS.RIDERS, {
+      const created = await post<RiderRow>(CRM_ENDPOINTS.RIDERS, {
         name: name.trim(),
         mobile: mobile.trim(),
         routeLatLng: latLng.trim() || undefined,
       });
-    } catch {
-      // optimistic
+      const newRider: RiderRow = {
+        id: created?.id ?? `r-${Date.now()}`,
+        name: created?.name ?? name.trim(),
+        mobile: created?.mobile ?? mobile.trim(),
+        assignedCustomers: created?.assignedCustomers ?? 0,
+        todayDelivered: created?.todayDelivered ?? 0,
+        todayTotal: created?.todayTotal ?? 0,
+      };
+      setRows((prev) => [newRider, ...prev]);
+      setToast({ message: `Rider ${newRider.name} added.`, type: 'success' });
+      setAddOpen(false);
+      setName('');
+      setMobile('');
+      setLatLng('');
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to create rider.';
+      setToast({ message: msg, type: 'error' });
+    } finally {
+      setSubmitting(false);
     }
-    const newRider: RiderRow = {
-      id: `r-${Date.now()}`,
-      name: name.trim(),
-      mobile: mobile.trim(),
-      assignedCustomers: 0,
-      todayDelivered: 0,
-      todayTotal: 0,
-    };
-    setRows((prev) => [newRider, ...prev]);
-    setToast({ message: `Rider ${name.trim()} added.`, type: 'success' });
-    setAddOpen(false);
-    setName('');
-    setMobile('');
-    setLatLng('');
   };
 
   const columns: Column<RiderRow>[] = [
@@ -195,9 +197,10 @@ export function Riders() {
           </div>
           <button
             type="submit"
-            className="w-full rounded-lg bg-primary py-2 text-sm font-semibold text-white hover:bg-fresh-blue"
+            disabled={submitting}
+            className="w-full rounded-lg bg-primary py-2 text-sm font-semibold text-white hover:bg-fresh-blue disabled:opacity-60"
           >
-            Create Rider
+            {submitting ? 'Creating...' : 'Create Rider'}
           </button>
         </form>
       </Modal>

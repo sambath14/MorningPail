@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AdminLayout } from '../../common/Sidebar';
 import { StatusBadge } from '../../common/StatusBadge';
 import { Table, type Column } from '../../common/Table';
+import { Toast, type ToastState } from '../../common/Toast';
 import { get } from '../../utils/apihandler';
 import { CRM_ENDPOINTS } from '../../constants/api';
 
@@ -77,6 +78,7 @@ const MOCK_DEMAND: TomorrowDemandData = {
 export function TomorrowDemand() {
   const [data, setData] = useState<TomorrowDemandData>(MOCK_DEMAND);
   const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -84,8 +86,12 @@ export function TomorrowDemand() {
       .then((res) => {
         if (active && res) setData(res);
       })
-      .catch(() => {
-        // fallback to mock
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          "Unable to load tomorrow's demand.";
+        setToast({ message: msg, type: 'error' });
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -158,11 +164,13 @@ export function TomorrowDemand() {
         <h2 className="mb-3 text-sm font-semibold text-ink">Detailed Order & Stop Rows</h2>
         <Table
           columns={columns}
-          data={data.rows}
+          data={data?.rows ?? []}
           rowKey={(r) => r.id}
           loading={loading}
         />
       </div>
+
+      <Toast toast={toast} onClose={() => setToast(null)} />
     </AdminLayout>
   );
 }

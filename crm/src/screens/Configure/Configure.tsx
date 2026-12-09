@@ -12,18 +12,31 @@ interface ConfigData {
 export function Configure() {
   const [orderCutoff, setOrderCutoff] = useState('20:00');
   const [riderLockout, setRiderLockout] = useState('07:00');
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
+    let active = true;
     get<ConfigData>(CRM_ENDPOINTS.SETTINGS)
       .then((res) => {
+        if (!active) return;
         if (res?.order_cutoff) setOrderCutoff(res.order_cutoff);
         if (res?.rider_lockout) setRiderLockout(res.rider_lockout);
       })
-      .catch(() => {
-        // use defaults
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to load configuration.';
+        setToast({ message: msg, type: 'error' });
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const isValidHHMM = (val: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(val);
@@ -42,8 +55,11 @@ export function Configure() {
         rider_lockout: riderLockout,
       });
       setToast({ message: 'Configuration saved successfully.', type: 'success' });
-    } catch {
-      setToast({ message: 'Saved locally (backend endpoint unavailable).', type: 'success' });
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to save configuration.';
+      setToast({ message: msg, type: 'error' });
     } finally {
       setSaving(false);
     }
@@ -55,6 +71,9 @@ export function Configure() {
       subtitle="Manage daily cutoff and rider lockout timings (IST)"
     >
       <div className="max-w-xl rounded-xl border border-border bg-surface p-6">
+        {loading ? (
+          <p className="text-sm text-ink-muted">Loading configuration...</p>
+        ) : (
         <form onSubmit={handleSave} className="space-y-5">
           <div>
             <label className="block text-sm font-medium text-ink">
@@ -96,6 +115,7 @@ export function Configure() {
             {saving ? 'Saving...' : 'Save Configuration'}
           </button>
         </form>
+        )}
       </div>
 
       <Toast toast={toast} onClose={() => setToast(null)} />

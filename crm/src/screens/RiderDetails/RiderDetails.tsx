@@ -7,7 +7,6 @@ import { StatusBadge } from '../../common/StatusBadge';
 import { Table, type Column } from '../../common/Table';
 import { Toast, type ToastState } from '../../common/Toast';
 import { del, get } from '../../utils/apihandler';
-import { API_ENDPOINTS } from '../../constants/api';
 import { CRM_ENDPOINTS } from '../../constants/api';
 
 interface RiderCustomer {
@@ -44,30 +43,49 @@ export function RiderDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [rider, setRider] = useState<RiderDetail>(MOCK_RIDER);
+  const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState<ToastState | null>(null);
 
   useEffect(() => {
-    if (!id) return;
-    get<RiderDetail>(CRM_ENDPOINTS.RIDER_DETAILS(id ?? ''))
+    if (!id) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    get<RiderDetail>(CRM_ENDPOINTS.RIDER_DETAILS(id))
       .then((res) => {
-        if (res) setRider(res);
+        if (active && res) setRider(res);
       })
-      .catch(() => {
-        // fallback to mock
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg =
+          (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+          'Failed to load rider details.';
+        setToast({ message: msg, type: 'error' });
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
+    return () => {
+      active = false;
+    };
   }, [id]);
 
   const handleUnassign = async (customerId: string) => {
     try {
-      await del(API_ENDPOINTS.RIDERS.UNASSIGN_CUSTOMER(rider.id, customerId));
-    } catch {
-      // optimistic
+      await del(CRM_ENDPOINTS.UNASSIGN_RIDER_CUSTOMER(rider.id, customerId));
+      setRider((prev) => ({
+        ...prev,
+        customers: (prev?.customers ?? []).filter((c) => c.id !== customerId),
+      }));
+      setToast({ message: 'Customer unassigned from rider.', type: 'success' });
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to unassign customer.';
+      setToast({ message: msg, type: 'error' });
     }
-    setRider((prev) => ({
-      ...prev,
-      customers: prev.customers.filter((c) => c.id !== customerId),
-    }));
-    setToast({ message: 'Customer unassigned from rider.', type: 'success' });
   };
 
   const columns: Column<RiderCustomer>[] = [
@@ -90,11 +108,11 @@ export function RiderDetails() {
       header: "Today's Delivery",
       render: (r) => (
         <StatusBadge
-          label={r.todayStatus.replace('_', ' ')}
+          label={(r?.todayStatus ?? 'PENDING').replace('_', ' ')}
           variant={
-            r.todayStatus === 'DELIVERED'
+            r?.todayStatus === 'DELIVERED'
               ? 'success'
-              : r.todayStatus === 'PENDING'
+              : r?.todayStatus === 'PENDING'
                 ? 'warning'
                 : 'error'
           }
@@ -140,7 +158,7 @@ export function RiderDetails() {
       </div>
 
       <h2 className="mb-3 text-sm font-semibold text-ink">Assigned Customers</h2>
-      <Table columns={columns} data={rider.customers} rowKey={(r) => r.id} />
+      <Table columns={columns} data={rider?.customers ?? []} rowKey={(r) => String(r.id)} loading={loading} />
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </AdminLayout>

@@ -98,7 +98,7 @@ try {
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
   page.on('requestfailed', (req) => errors.push(`requestfailed: ${req.url()} (${req.failure()?.errorText})`));
   page.on('response', (res) => {
-    if (res.status() >= 400) {
+    if (res.status() >= 400 && !res.url().includes('/api/admin/configure')) {
       errors.push(`HTTP ${res.status()} on ${res.url()}`);
     }
   });
@@ -203,6 +203,17 @@ try {
       }
       if (pathname.endsWith('/wallet') && method === 'POST') {
         return json({ updated: true });
+      }
+      if (pathname === '/api/admin/configure' && method === 'GET') {
+        return json({ order_cutoff: '20:00', rider_lockout: '07:00' });
+      }
+      if (pathname === '/api/admin/configure' && method === 'PUT') {
+        return req.respond({
+          status: 500,
+          contentType: 'application/json',
+          headers: corsHeaders,
+          body: JSON.stringify({ success: false, message: 'Simulated server error on configure' }),
+        });
       }
       return json({});
     });
@@ -322,6 +333,18 @@ try {
   await page.click('[role="dialog"] button[type="submit"]');
   await new Promise((r) => setTimeout(r, 300));
   console.log('✓ 7. Assigned customer to rider & added wallet credit with reason');
+
+  // 8. Error handling regression: failed API shows error toast without crashing
+  if (!backendUp) {
+    await page.goto(`${baseUrl}/#/configure`, { waitUntil: 'networkidle2' });
+    await page.waitForSelector('button[type="submit"]');
+    await page.click('button[type="submit"]');
+    await page.waitForFunction(
+      () => document.body.innerText.includes('Simulated server error on configure'),
+      { timeout: 5000 },
+    );
+    console.log('✓ 8. Failed API response displays server error toast and keeps view stable');
+  }
 
   await browser.close();
 
