@@ -16,6 +16,8 @@ import {
   updateOfferSchema,
   putSettingsSchema,
   resolveComplaintSchema,
+  updateOrderDeliveryDateSchema,
+  bulkUpdateOrderDeliveryDateSchema,
 } from '../validators/admin.validator';
 
 const router = Router();
@@ -61,7 +63,17 @@ router.delete('/offers/:id', adminController.deleteOffer);
 // Payments & Settings
 router.get('/payments', adminController.listPayments);
 router.get('/orders', adminController.listOrders);
+router.patch(
+  '/orders/delivery-date/bulk',
+  validate(bulkUpdateOrderDeliveryDateSchema),
+  adminController.bulkUpdateOrderDeliveryDate
+);
 router.get('/orders/:id', adminController.getOrderDetails);
+router.patch(
+  '/orders/:id/delivery-date',
+  validate(updateOrderDeliveryDateSchema),
+  adminController.updateOrderDeliveryDate
+);
 router.get('/subscriptions', adminController.listSubscriptions);
 router.get('/subscriptions/:id', adminController.getSubscriptionDetails);
 router.get('/complaints', adminController.listComplaints);

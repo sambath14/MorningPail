@@ -87,3 +87,12 @@ export const resolveComplaintSchema = z.object({
   message: z.string().min(1, 'Message is required'),
   refundAmountPaise: z.number().int().min(0).optional(),
 });
+
+export const updateOrderDeliveryDateSchema = z.object({
+  deliveryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'deliveryDate must be YYYY-MM-DD'),
+});
+
+export const bulkUpdateOrderDeliveryDateSchema = z.object({
+  orderIds: z.array(z.string().uuid()).min(1, 'At least one orderId is required'),
+  deliveryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'deliveryDate must be YYYY-MM-DD'),
+});

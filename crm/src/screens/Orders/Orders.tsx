@@ -8,7 +8,7 @@ import { Table, type Column } from '../../common/Table';
 import { StatusBadge } from '../../common/StatusBadge';
 import { Toast, type ToastState } from '../../common/Toast';
 import { useDebounce } from '../../hooks/useDebounce';
-import { get } from '../../utils/apihandler';
+import { get, patch } from '../../utils/apihandler';
 import { CRM_ENDPOINTS } from '../../constants/api';
 import { formatCurrency } from '../../utils/formatDate';
 
@@ -80,6 +80,9 @@ export function Orders() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [rowDates, setRowDates] = useState<Record<string, string>>({});
+  const [updatingRowId, setUpdatingRowId] = useState<string | null>(null);
+  const todayIst = getTodayIST();
 
   const loadOrders = useCallback(() => {
     setLoading(true);
@@ -113,6 +116,36 @@ export function Orders() {
   useEffect(() => {
     loadOrders();
   }, [loadOrders]);
+
+  const handleChangeDeliveryDate = async (row: AdminOrderRow, targetDate: string) => {
+    if (!row?.id || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+      setToast({ message: 'Please select a valid YYYY-MM-DD date.', type: 'error' });
+      return;
+    }
+    setUpdatingRowId(row.id);
+    try {
+      await patch(CRM_ENDPOINTS.ORDER_DELIVERY_DATE(row.id), {
+        deliveryDate: targetDate,
+      });
+      setToast({
+        message: `Delivery date changed to ${targetDate} (Testing)`,
+        type: 'success',
+      });
+      setRowDates((prev) => {
+        const next = { ...prev };
+        delete next[row.id];
+        return next;
+      });
+      loadOrders();
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Failed to update delivery date.';
+      setToast({ message: msg, type: 'error' });
+    } finally {
+      setUpdatingRowId(null);
+    }
+  };
 
   const summary = data?.summary ?? { total: 0, delivered: 0, notDelivered: 0, pending: 0 };
   const productSummary = data?.productSummary ?? [];
@@ -194,6 +227,52 @@ export function Orders() {
       render: (r) => (
         <span className="text-xs text-ink-muted">{r.proofOfDeliveryUrl ? 'Yes' : '—'}</span>
       ),
+    },
+    {
+      key: 'dateChange',
+      header: 'DateChange (For Testing Purpose Only)',
+      render: (r) => {
+        const currentRowDate = r?.deliveryDate ?? date;
+        const selectedDate = rowDates[r.id] ?? currentRowDate;
+        const isUpdating = updatingRowId === r.id;
+        const isAlreadyToday = currentRowDate === todayIst;
+        const hasCustomChange = Boolean(selectedDate && selectedDate !== currentRowDate);
+
+        return (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <input
+              type="date"
+              aria-label={`Delivery date for ${r.customerName ?? 'order'}`}
+              value={selectedDate}
+              disabled={isUpdating}
+              onChange={(e) =>
+                setRowDates((prev) => ({ ...prev, [r.id]: e.target.value }))
+              }
+              className="rounded border border-border bg-surface px-2 py-1 text-xs text-ink disabled:opacity-50"
+            />
+            {!isAlreadyToday ? (
+              <button
+                type="button"
+                disabled={isUpdating}
+                onClick={() => handleChangeDeliveryDate(r, todayIst)}
+                className="rounded bg-amber-100 px-2 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-200 disabled:opacity-50"
+              >
+                {isUpdating ? 'Updating...' : 'Move to Today'}
+              </button>
+            ) : null}
+            {hasCustomChange ? (
+              <button
+                type="button"
+                disabled={isUpdating}
+                onClick={() => handleChangeDeliveryDate(r, selectedDate)}
+                className="rounded bg-primary px-2 py-1 text-[11px] font-semibold text-white hover:opacity-90 disabled:opacity-50"
+              >
+                {isUpdating ? 'Updating...' : 'Save Date'}
+              </button>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       key: 'action',

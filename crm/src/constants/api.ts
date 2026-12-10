@@ -25,6 +25,8 @@ export const CRM_ENDPOINTS = {
   PAYMENTS: '/api/admin/payments',
   ORDERS: '/api/admin/orders',
   ORDER_DETAILS: (id: string) => `/api/admin/orders/${id}`,
+  ORDER_DELIVERY_DATE: (id: string) => `/api/admin/orders/${id}/delivery-date`,
+  ORDER_DELIVERY_DATE_BULK: '/api/admin/orders/delivery-date/bulk',
   SUBSCRIPTIONS: '/api/admin/subscriptions',
   SUBSCRIPTION_DETAILS: (id: string) => `/api/admin/subscriptions/${id}`,
   SUPPORT: '/api/admin/complaints',

@@ -80,6 +80,32 @@ const mockDb = {
       ledger: [],
     },
   ],
+  orders: [
+    {
+      id: '11111111-1111-1111-1111-111111111111',
+      orderId: '11111111-1111-1111-1111-111111111111',
+      deliveryId: '11111111-1111-1111-1111-111111111111',
+      stopSequence: 1,
+      deliveryDate: new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date()),
+      status: 'pending',
+      rawStatus: 'pending',
+      isSubscription: false,
+      customerId: '101',
+      customerName: 'Aarav Sharma',
+      customerPhone: '9900000001',
+      customerAddress: 'Indiranagar, Bengaluru',
+      riderName: 'Ramesh Rider',
+      items: [{ productId: 'p1', productName: 'Cow Milk', unit: '500ml', quantity: 1, pricePaise: 3200 }],
+      totalAmountPaise: 3200,
+      proofOfDeliveryUrl: null,
+      reason: null,
+    },
+  ],
 };
 
 const chromePath = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -235,6 +261,22 @@ try {
           body: JSON.stringify({ success: false, message: 'Simulated server error on configure' }),
         });
       }
+      if (pathname === '/api/admin/orders' && method === 'GET') {
+        const reqDate = reqUrl.searchParams.get('date') || '2026-12-10';
+        const matching = (mockDb.orders ?? []).filter((o) => o.deliveryDate === reqDate);
+        return json({
+          date: reqDate,
+          summary: { total: matching.length, delivered: 0, notDelivered: 0, pending: matching.length },
+          productSummary: [],
+          orders: matching,
+        });
+      }
+      if (pathname.match(/^\/api\/admin\/orders\/[^/]+\/delivery-date$/) && method === 'PATCH') {
+        const id = pathname.split('/')[4];
+        const o = (mockDb.orders ?? []).find((x) => String(x.id) === id);
+        if (o && body.deliveryDate) o.deliveryDate = body.deliveryDate;
+        return json({ id, deliveryDate: body.deliveryDate, updated: true, message: 'Delivery date updated for testing' });
+      }
       return json({});
     });
   }
@@ -354,7 +396,15 @@ try {
   await new Promise((r) => setTimeout(r, 300));
   console.log('✓ 7. Assigned customer to rider & added wallet credit with reason');
 
-  // 8. Error handling regression: failed API shows error toast without crashing
+  // 8. Orders: verify DateChange (For Testing Purpose Only) column and Move to Today
+  await page.goto(`${baseUrl}/#/orders`, { waitUntil: 'networkidle2' });
+  await page.waitForFunction(
+    () => (document.body.textContent ?? '').includes('DateChange (For Testing Purpose Only)'),
+    { timeout: 5000 },
+  );
+  console.log('✓ 7b. Orders table renders DateChange (For Testing Purpose Only) column');
+
+  // 9. Error handling regression: failed API shows error toast without crashing
   if (!backendUp) {
     await page.goto(`${baseUrl}/#/configure`, { waitUntil: 'networkidle2' });
     await page.waitForFunction(

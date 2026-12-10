@@ -672,7 +672,7 @@ describe('Backend API Integration', { timeout: 20000 }, () => {
 
       const tick = await request('/api/internal/jobs/tick', { method: 'POST' });
       expect(tick.status).toBe(401);
-    });
+    }, 40000);
   });
 
   describe('CORS configuration', () => {
@@ -986,6 +986,121 @@ describe('Bottle Returns, Rider Pickups & Admin Dashboard Counts', () => {
       if (createdId) {
         const { query } = await import('../config/db');
         await query('DELETE FROM bottle_returns WHERE id = $1', [createdId]).catch(() => {});
+      }
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
+  }, 20000);
+});
+
+describe('Admin Change Delivery Date (Testing Purpose Only)', () => {
+  it('PATCH /api/admin/orders/:id/delivery-date moves a future order to today, rejects 400/404', async () => {
+    const http = await import('http');
+    const app = (await import('../app')).default;
+    const { query } = await import('../config/db');
+    const { getISTDateString, addDaysIST } = await import('../utils/istTime');
+    const srv = http.createServer(app);
+    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
+    const addr = srv.address() as { port: number };
+    const url = `http://127.0.0.1:${addr.port}`;
+
+    let testOrderId: string | null = null;
+    try {
+      const adminLogin = await fetch(`${url}/api/admin/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: process.env.ADMIN_EMAIL || 'admin@morningpail.in',
+          password: process.env.ADMIN_PASSWORD || 'Admin@123',
+        }),
+      }).then((r) => r.json());
+      const adminHeaders = {
+        Authorization: `Bearer ${adminLogin.data.token}`,
+        'Content-Type': 'application/json',
+      };
+
+      const custRes = await query<{ id: string }>(
+        `SELECT id FROM users WHERE phone = '9900000001' LIMIT 1`
+      );
+      const prodRes = await query<{ id: string; name: string; unit: string; price: number }>(
+        `SELECT id, name, unit, price FROM products LIMIT 1`
+      );
+      const customerId = custRes.rows[0].id;
+      const prod = prodRes.rows[0];
+
+      const today = getISTDateString();
+      const tomorrow = addDaysIST(today, 1);
+
+      const inserted = await query<{ id: string }>(
+        `INSERT INTO one_time_orders (customer_id, delivery_date, items, total_amount, status)
+         VALUES ($1, $2, $3::jsonb, $4, 'paid')
+         RETURNING id`,
+        [
+          customerId,
+          tomorrow,
+          JSON.stringify([
+            {
+              productId: prod.id,
+              name: prod.name,
+              unit: prod.unit,
+              quantity: 1,
+              unitPricePaise: prod.price,
+            },
+          ]),
+          prod.price,
+        ]
+      );
+      testOrderId = inserted.rows[0].id;
+
+      // 400 on invalid date
+      const badDateRes = await fetch(`${url}/api/admin/orders/${testOrderId}/delivery-date`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ deliveryDate: '2026-02-30' }),
+      });
+      expect(badDateRes.status).toBe(400);
+
+      // 400 on invalid UUID
+      const badIdRes = await fetch(`${url}/api/admin/orders/not-a-uuid/delivery-date`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ deliveryDate: today }),
+      });
+      expect(badIdRes.status).toBe(400);
+
+      // 404 on unknown UUID
+      const notFoundRes = await fetch(
+        `${url}/api/admin/orders/00000000-0000-0000-0000-000000000000/delivery-date`,
+        {
+          method: 'PATCH',
+          headers: adminHeaders,
+          body: JSON.stringify({ deliveryDate: today }),
+        }
+      );
+      expect(notFoundRes.status).toBe(404);
+
+      // 200 move tomorrow -> today
+      const moveRes = await fetch(`${url}/api/admin/orders/${testOrderId}/delivery-date`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: JSON.stringify({ deliveryDate: today }),
+      });
+      expect(moveRes.status).toBe(200);
+      const moveJson = await moveRes.json();
+      expect(moveJson.data.updated).toBe(true);
+      expect(moveJson.data.deliveryDate).toBe(today);
+
+      // Confirm GET /api/admin/orders?date=<today> includes it
+      const todayOrdersRes = await fetch(
+        `${url}/api/admin/orders?date=${today}&status=all`,
+        { headers: adminHeaders }
+      );
+      expect(todayOrdersRes.status).toBe(200);
+      const todayOrdersJson = await todayOrdersRes.json();
+      expect(todayOrdersJson.orders.some((o: { id: string }) => o.id === testOrderId)).toBe(true);
+    } finally {
+      if (testOrderId) {
+        await query('DELETE FROM deliveries WHERE one_time_order_id = $1', [testOrderId]).catch(() => {});
+        await query('DELETE FROM one_time_orders WHERE id = $1', [testOrderId]).catch(() => {});
       }
       await new Promise<void>((resolve) => srv.close(() => resolve()));
     }

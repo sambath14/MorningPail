@@ -1637,3 +1637,144 @@ export async function getAdminOrderById(id: string) {
     updatedAt: r.delivered_at ? new Date(r.delivered_at).toISOString() : new Date(r.created_at).toISOString(),
   };
 }
+
+function isValidCalendarDate(dateStr: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+export async function updateAdminOrderDeliveryDate(id: string, deliveryDate: string) {
+  const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidRegex.test(id)) {
+    throw new AppError('Invalid order ID', 400, 'VALIDATION_ERROR');
+  }
+  if (!isValidCalendarDate(deliveryDate)) {
+    throw new AppError('deliveryDate must be a valid YYYY-MM-DD date', 400, 'VALIDATION_ERROR');
+  }
+
+  return withTransaction(async (client) => {
+    const delivRes = await client.query<{
+      id: string;
+      delivery_date: string;
+      source_type: 'subscription' | 'one_time';
+      subscription_id: string | null;
+      one_time_order_id: string | null;
+      customer_id: string;
+      rider_id: string | null;
+    }>(
+      `SELECT id, delivery_date::text, source_type, subscription_id, one_time_order_id, customer_id, rider_id
+       FROM deliveries WHERE id = $1`,
+      [id]
+    );
+
+    if (delivRes.rows.length > 0) {
+      const d = delivRes.rows[0];
+      const previousDeliveryDate = d.delivery_date;
+      if (previousDeliveryDate !== deliveryDate) {
+        if (d.source_type === 'subscription' && d.subscription_id) {
+          const dup = await client.query(
+            `SELECT id FROM deliveries WHERE delivery_date = $1 AND source_type = 'subscription' AND subscription_id = $2 AND id <> $3`,
+            [deliveryDate, d.subscription_id, d.id]
+          );
+          if (dup.rows.length > 0) {
+            throw new AppError(
+              'A delivery for this subscription already exists on the target date',
+              409,
+              'CONFLICT'
+            );
+          }
+        }
+        if (d.source_type === 'one_time' && d.one_time_order_id) {
+          const dup = await client.query(
+            `SELECT id FROM deliveries WHERE delivery_date = $1 AND source_type = 'one_time' AND one_time_order_id = $2 AND id <> $3`,
+            [deliveryDate, d.one_time_order_id, d.id]
+          );
+          if (dup.rows.length > 0) {
+            throw new AppError(
+              'A delivery for this order already exists on the target date',
+              409,
+              'CONFLICT'
+            );
+          }
+        }
+        await client.query(
+          `UPDATE deliveries
+           SET delivery_date = $1,
+               rider_id = COALESCE(rider_id, (SELECT assigned_rider_id FROM users WHERE id = customer_id))
+           WHERE id = $2`,
+          [deliveryDate, d.id]
+        );
+        if (d.one_time_order_id) {
+          await client.query(
+            `UPDATE one_time_orders SET delivery_date = $1 WHERE id = $2`,
+            [deliveryDate, d.one_time_order_id]
+          );
+        }
+      }
+      return {
+        id: d.id,
+        orderId: d.one_time_order_id ?? d.id,
+        deliveryId: d.id,
+        deliveryDate,
+        previousDeliveryDate,
+        updated: true,
+        message: 'Delivery date updated for testing',
+      };
+    }
+
+    const orderRes = await client.query<{
+      id: string;
+      delivery_date: string;
+      customer_id: string;
+    }>(`SELECT id, delivery_date::text, customer_id FROM one_time_orders WHERE id = $1`, [id]);
+
+    if (orderRes.rows.length === 0) {
+      throw new AppError('Order not found', 404, 'NOT_FOUND');
+    }
+
+    const o = orderRes.rows[0];
+    const previousDeliveryDate = o.delivery_date;
+    if (previousDeliveryDate !== deliveryDate) {
+      await client.query(`UPDATE one_time_orders SET delivery_date = $1 WHERE id = $2`, [
+        deliveryDate,
+        o.id,
+      ]);
+      await client.query(
+        `UPDATE deliveries
+         SET delivery_date = $1,
+             rider_id = COALESCE(rider_id, (SELECT assigned_rider_id FROM users WHERE id = customer_id))
+         WHERE one_time_order_id = $2`,
+        [deliveryDate, o.id]
+      );
+    }
+
+    return {
+      id: o.id,
+      orderId: o.id,
+      deliveryId: o.id,
+      deliveryDate,
+      previousDeliveryDate,
+      updated: true,
+      message: 'Delivery date updated for testing',
+    };
+  });
+}
+
+export async function bulkUpdateAdminOrderDeliveryDate(orderIds: string[], deliveryDate: string) {
+  if (!isValidCalendarDate(deliveryDate)) {
+    throw new AppError('deliveryDate must be a valid YYYY-MM-DD date', 400, 'VALIDATION_ERROR');
+  }
+  const results = [];
+  for (const id of orderIds) {
+    results.push(await updateAdminOrderDeliveryDate(id, deliveryDate));
+  }
+  return {
+    deliveryDate,
+    updatedCount: results.length,
+    updated: true,
+    results,
+    message: 'Delivery date updated for testing',
+  };
+}

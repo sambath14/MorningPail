@@ -9,7 +9,8 @@ async function seed() {
     await client.query(
       `INSERT INTO settings (key, value) VALUES
        ('order_cutoff_ist', '20:00'),
-       ('rider_lockout_ist', '07:00')
+       ('rider_lockout_ist', '10:00'),
+       ('rider_start_time_ist', '05:00')
        ON CONFLICT (key) DO NOTHING`
     );
 
@@ -126,13 +127,16 @@ async function seed() {
       const lat = loc.lat + (i * 0.0005);
       const lng = loc.lng + (i * 0.0005);
       const name = i === 1 ? 'Ananya Streak' : i === 20 ? 'Vikram New' : `Customer ${i}`;
+      const routeOrder = ((i - 1) % 10) + 1;
 
       const res = await client.query<{ id: string }>(
-        `INSERT INTO users (role, name, phone, address, lat, lng, assigned_rider_id)
-         VALUES ('customer', $1, $2, $3, $4, $5, $6)
-         ON CONFLICT (phone, role) DO UPDATE SET assigned_rider_id = EXCLUDED.assigned_rider_id
+        `INSERT INTO users (role, name, phone, address, lat, lng, assigned_rider_id, route_order)
+         VALUES ('customer', $1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (phone, role) DO UPDATE
+           SET assigned_rider_id = EXCLUDED.assigned_rider_id,
+               route_order = EXCLUDED.route_order
          RETURNING id`,
-        [name, phone, `${i * 10}, ${loc.area}, Bengaluru`, lat, lng, riderId]
+        [name, phone, `${i * 10}, ${loc.area}, Bengaluru`, lat, lng, riderId, routeOrder]
       );
       const cid = res.rows[0].id;
       customerIds.push(cid);
@@ -165,45 +169,218 @@ async function seed() {
        ON CONFLICT (days) DO NOTHING`
     );
 
-    // 8. Active subscription + 7 days history for Customer 1 (active streak customer)
+    // 8. Active subscriptions across customers 1..18 + 7 days history + today's routes (2 riders × 10 stops)
     const today = getISTDateString();
     const startDate = addDaysIST(today, -7);
     const endDate = addDaysIST(startDate, 29);
 
-    const subRes = await client.query<{ id: string }>(
-      `SELECT id FROM subscriptions WHERE customer_id = $1 LIMIT 1`,
-      [customerIds[0]]
-    );
+    const subProductIndices = [0, 1, 2, 4]; // subscription-enabled products
+    const frequencies = ['daily', 'alternate', 'weekdays'] as const;
+    const samplePodBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-    let subId: string;
-    if (subRes.rows.length === 0) {
-      const inserted = await client.query<{ id: string }>(
-        `INSERT INTO subscriptions (customer_id, product_id, quantity, frequency, plan_days, start_date, end_date, unit_price, total_deliveries, total_amount, status)
-         VALUES ($1, $2, 1, 'daily', 30, $3, $4, 3200, 30, 96000, 'active')
-         RETURNING id`,
-        [customerIds[0], productIds[0], startDate, endDate]
+    const seededSubs: Array<{
+      subId: string;
+      customerId: string;
+      riderId: string;
+      productId: string;
+      price: number;
+      quantity: number;
+      routeOrder: number;
+    }> = [];
+
+    for (let idx = 0; idx < 18; idx++) {
+      const cid = customerIds[idx];
+      const riderId = idx < 10 ? riderIds[0] : riderIds[1];
+      const routeOrder = (idx % 10) + 1;
+      const prodIdx = subProductIndices[idx % subProductIndices.length];
+      const prod = products[prodIdx];
+      const productId = productIds[prodIdx];
+      const freq = idx === 0 ? 'daily' : frequencies[idx % frequencies.length];
+      const qty = idx % 4 === 0 ? 2 : 1;
+
+      const subRes = await client.query<{ id: string; product_id: string; quantity: number; unit_price: number }>(
+        `SELECT id, product_id, quantity, unit_price FROM subscriptions WHERE customer_id = $1 LIMIT 1`,
+        [cid]
       );
-      subId = inserted.rows[0].id;
-    } else {
-      subId = subRes.rows[0].id;
+
+      let subId: string;
+      let usedProductId = productId;
+      let usedQty = qty;
+      let usedPrice = prod.price;
+
+      if (subRes.rows.length === 0) {
+        const inserted = await client.query<{ id: string }>(
+          `INSERT INTO subscriptions (customer_id, product_id, quantity, frequency, plan_days, start_date, end_date, unit_price, total_deliveries, total_amount, status)
+           VALUES ($1, $2, $3, $4, 30, $5, $6, $7, 30, $8, 'active')
+           RETURNING id`,
+          [cid, productId, qty, freq, startDate, endDate, prod.price, prod.price * qty * 30]
+        );
+        subId = inserted.rows[0].id;
+      } else {
+        subId = subRes.rows[0].id;
+        usedProductId = subRes.rows[0].product_id;
+        usedQty = subRes.rows[0].quantity;
+        usedPrice = subRes.rows[0].unit_price;
+      }
+
+      seededSubs.push({
+        subId,
+        customerId: cid,
+        riderId,
+        productId: usedProductId,
+        price: usedPrice,
+        quantity: usedQty,
+        routeOrder,
+      });
     }
 
+    // 7 days of delivery history (today - 7 through today - 1 in IST)
     for (let d = 7; d >= 1; d--) {
       const delivDate = addDaysIST(today, -d);
+      for (let idx = 0; idx < seededSubs.length; idx++) {
+        const s = seededSubs[idx];
+        const isNotDelivered = idx > 0 && (idx + d) % 9 === 0;
+        const status = isNotDelivered ? 'not_delivered' : 'delivered';
+        const reason = isNotDelivered
+          ? idx % 2 === 0
+            ? 'Customer out of town'
+            : 'Gate locked'
+          : null;
+        const mins = String(10 + ((idx % 10) * 4)).padStart(2, '0');
+        const deliveredAt = isNotDelivered ? null : `${delivDate}T06:${mins}:00+05:30`;
+
+        const ins = await client.query<{ id: string }>(
+          `INSERT INTO deliveries (delivery_date, customer_id, rider_id, source_type, subscription_id, product_id, quantity, amount, status, not_delivered_reason, delivered_at, route_order)
+           VALUES ($1, $2, $3, 'subscription', $4, $5, $6, $7, $8, $9, $10::timestamptz, $11)
+           ON CONFLICT (delivery_date, source_type, subscription_id) DO NOTHING
+           RETURNING id`,
+          [
+            delivDate,
+            s.customerId,
+            s.riderId,
+            s.subId,
+            s.productId,
+            s.quantity,
+            s.price * s.quantity,
+            status,
+            reason,
+            deliveredAt,
+            s.routeOrder,
+          ]
+        );
+
+        if (!isNotDelivered && idx % 3 === 0 && ins.rows.length > 0) {
+          await client.query(
+            `INSERT INTO delivery_proofs (delivery_id, rider_id, photo_base64)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (delivery_id) DO NOTHING`,
+            [ins.rows[0].id, s.riderId, samplePodBase64]
+          );
+        }
+      }
+    }
+
+    // Today's routes for both riders (subscription stops 1..18)
+    for (const s of seededSubs) {
+      const status =
+        s.routeOrder <= 3
+          ? 'delivered'
+          : s.routeOrder === 4
+            ? 'not_delivered'
+            : 'pending';
+      const reason = status === 'not_delivered' ? 'Gate locked' : null;
+      const mins = String(15 + s.routeOrder * 5).padStart(2, '0');
+      const deliveredAt = status === 'delivered' ? `${today}T06:${mins}:00+05:30` : null;
+
+      const ins = await client.query<{ id: string }>(
+        `INSERT INTO deliveries (delivery_date, customer_id, rider_id, source_type, subscription_id, product_id, quantity, amount, status, not_delivered_reason, delivered_at, route_order)
+         VALUES ($1, $2, $3, 'subscription', $4, $5, $6, $7, $8, $9, $10::timestamptz, $11)
+         ON CONFLICT (delivery_date, source_type, subscription_id) DO NOTHING
+         RETURNING id`,
+        [
+          today,
+          s.customerId,
+          s.riderId,
+          s.subId,
+          s.productId,
+          s.quantity,
+          s.price * s.quantity,
+          status,
+          reason,
+          deliveredAt,
+          s.routeOrder,
+        ]
+      );
+
+      if (status === 'delivered' && ins.rows.length > 0) {
+        await client.query(
+          `INSERT INTO delivery_proofs (delivery_id, rider_id, photo_base64)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (delivery_id) DO NOTHING`,
+          [ins.rows[0].id, s.riderId, samplePodBase64]
+        );
+      }
+    }
+
+    // Today's one-time orders & stops for customers 19 and 20 (Rider 2 stops 9 and 10; NO future orders)
+    for (let idx = 18; idx < 20; idx++) {
+      const cid = customerIds[idx];
+      const routeOrder = (idx % 10) + 1;
+      const prod = products[3]; // Malai Paneer 200g
+      const productId = productIds[3];
+
+      const existingOrder = await client.query<{ id: string }>(
+        `SELECT id FROM one_time_orders WHERE customer_id = $1 AND delivery_date = $2 LIMIT 1`,
+        [cid, today]
+      );
+      let orderId: string;
+      if (existingOrder.rows.length === 0) {
+        const orderIns = await client.query<{ id: string }>(
+          `INSERT INTO one_time_orders (customer_id, delivery_date, items, total_amount, status)
+           VALUES ($1, $2, $3::jsonb, $4, 'paid')
+           RETURNING id`,
+          [
+            cid,
+            today,
+            JSON.stringify([
+              {
+                productId,
+                name: prod.name,
+                unit: prod.unit,
+                quantity: 1,
+                unitPricePaise: prod.price,
+              },
+            ]),
+            prod.price,
+          ]
+        );
+        orderId = orderIns.rows[0].id;
+      } else {
+        orderId = existingOrder.rows[0].id;
+      }
+
       await client.query(
-        `INSERT INTO deliveries (delivery_date, customer_id, rider_id, source_type, subscription_id, product_id, quantity, amount, status, delivered_at)
-         VALUES ($1, $2, $3, 'subscription', $4, $5, 1, 3200, 'delivered', $6::timestamptz)
-         ON CONFLICT (delivery_date, source_type, subscription_id) DO NOTHING`,
-        [delivDate, customerIds[0], riderIds[0], subId, productIds[0], `${delivDate}T06:45:00+05:30`]
+        `INSERT INTO deliveries (delivery_date, customer_id, rider_id, source_type, one_time_order_id, quantity, amount, status, route_order)
+         VALUES ($1, $2, $3, 'one_time', $4, 1, $5, 'pending', $6)
+         ON CONFLICT (delivery_date, source_type, one_time_order_id) DO NOTHING`,
+        [today, cid, riderIds[1], orderId, prod.price, routeOrder]
       );
     }
 
     const existingBottles = await client.query<{ count: string }>(`SELECT COUNT(*) AS count FROM bottle_returns`);
-    if (Number(existingBottles.rows[0].count) === 0 && customerIds.length > 0) {
+    if (Number(existingBottles.rows[0].count) < 3 && customerIds.length >= 11) {
       await client.query(
         `INSERT INTO bottle_returns (customer_id, bottle_count, notes, status)
-         VALUES ($1, 2, 'Left at front door', 'pending')`,
-        [customerIds[0]]
+         VALUES
+         ($1, 2, 'Left at front door', 'pending'),
+         ($2, 3, 'Near security desk', 'pending')`,
+        [customerIds[0], customerIds[10]]
+      );
+      await client.query(
+        `INSERT INTO bottle_returns (customer_id, bottle_count, notes, status, rider_id, picked_up_at)
+         VALUES ($1, 2, 'Collected on morning route', 'picked_up', $2, now())`,
+        [customerIds[1], riderIds[0]]
       );
     }
 

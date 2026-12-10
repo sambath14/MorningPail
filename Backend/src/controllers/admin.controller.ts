@@ -318,3 +318,19 @@ export const getOrderDetails = asyncHandler(async (req: Request, res: Response) 
   const data = await adminService.getAdminOrderById(req.params.id as string);
   sendSuccess(res, data, 'Order details fetched');
 });
+
+export const updateOrderDeliveryDate = asyncHandler(async (req: Request, res: Response) => {
+  const data = await adminService.updateAdminOrderDeliveryDate(
+    req.params.id as string,
+    req.body.deliveryDate
+  );
+  sendSuccess(res, data, 'Delivery date updated for testing');
+});
+
+export const bulkUpdateOrderDeliveryDate = asyncHandler(async (req: Request, res: Response) => {
+  const data = await adminService.bulkUpdateAdminOrderDeliveryDate(
+    req.body.orderIds,
+    req.body.deliveryDate
+  );
+  sendSuccess(res, data, 'Delivery date updated for testing');
+});
